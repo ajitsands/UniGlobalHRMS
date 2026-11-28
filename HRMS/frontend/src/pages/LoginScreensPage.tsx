@@ -1352,7 +1352,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({
               flexWrap: 'wrap',
             }}
           >
-            <PromptLogo variant={loginDark ? 'white' : 'color'} height={42} badgeText="HRMS" />
+            <PromptLogo variant={loginDark ? 'invert' : 'color'} height={42} badgeText="HRMS" />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <Badge variant="success">
                 <CheckCircle2 size={12} />
@@ -1714,7 +1714,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              <PromptLogo variant={loginDark ? 'white' : 'color'} height={44} badgeText="HRMS" />
+              <PromptLogo variant={loginDark ? 'invert' : 'color'} height={44} badgeText="HRMS" />
               <Badge variant="success">
                 <Sparkles size={12} />
                 {isAr ? 'بوابة القيادة والخدمة الذاتية' : 'Executive & ESS Cockpit'}
@@ -2094,7 +2094,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: 12, background: 'var(--ug-surface-alt)', border: '1px solid var(--ug-border)' }}>
-            <PromptLogo variant={loginDark ? 'white' : 'color'} height={36} badgeText="ERP ↔ HRMS" />
+            <PromptLogo variant={loginDark ? 'invert' : 'color'} height={36} badgeText="ERP ↔ HRMS" />
             <Badge variant="success">OAuth 2.0 / OpenID Ready</Badge>
           </div>
 

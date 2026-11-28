@@ -518,7 +518,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <Menu size={20} />
           </button>
           <PromptLogo
-            variant={isHfDark || isDarkTheme ? 'white' : 'color'}
+            variant={isHfDark ? 'white' : isDarkTheme ? 'invert' : 'color'}
             height={38}
           />
           <span
@@ -977,7 +977,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
                 <PromptLogo
-                  variant={isMenuColored || isDarkTheme ? 'white' : 'color'}
+                  variant={isMenuColored ? 'white' : isDarkTheme ? 'invert' : 'color'}
                   height={28}
                   badgeText={isAr ? 'الموارد البشرية' : 'HRMS'}
                 />

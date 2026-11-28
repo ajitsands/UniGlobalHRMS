@@ -639,7 +639,7 @@ export const ControlGalleryPage: React.FC = () => {
               content: (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 28, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <PromptLogo variant={isDarkTheme ? 'white' : 'color'} height={36} badgeText="HRMS" />
+                    <PromptLogo variant={isDarkTheme ? 'invert' : 'color'} height={36} badgeText="HRMS" />
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <PromptLogoIcon size={36} />

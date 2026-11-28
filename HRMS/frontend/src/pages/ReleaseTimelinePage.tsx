@@ -52,6 +52,27 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-181',
+    version: '1.8.1',
+    type: 'Patch',
+    revision: 1,
+    title: 'High-Resolution Official Prompt Solutions Vector PDF Logos (Light, Invert & Emblem)',
+    completionDate: '2026-11-28',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Upgraded all application logos, favicons, login screens, lock screens, and animated loaders to ultra-high-resolution 1800px / 512px transparent assets rendered directly from Logos/PROMPT_SOLUTIONS_LOGO_FINAL.pdf (Light Mode) and Logos/PROMPT_SOLUTIONS_LOGO_FINAL_INVERT.pdf (Dark Mode with white Prompt wordmark + gradient emblem), plus pure-white contrast mark on solid colored/gradient headers.',
+    tags: ['High-Res PDF Logos', 'Light & Invert Variants', '512px Vector Favicon'],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-11-28',
+        note: 'Rendered crisp high-DPI transparent assets from PROMPT_SOLUTIONS_LOGO_FINAL.pdf & PROMPT_SOLUTIONS_LOGO_FINAL_INVERT.pdf across Header, Login, Lock Screen, Loaders, and Favicon',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
     id: 'rel-180',
     version: '1.8.0',
     type: 'Minor',

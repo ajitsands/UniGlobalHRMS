@@ -177,15 +177,18 @@ export const UniGlobalLogoIcon: React.FC<UniGlobalLogoIconProps> = ({
 };
 
 export interface PromptLogoProps {
-  variant?: 'color' | 'white';
+  variant?: 'color' | 'invert' | 'white';
   height?: number;
   badgeText?: string;
   className?: string;
 }
 
 /**
- * Official PROMPT Solutions Logo (from client reference prompt_logo.png & prompt_logo_white.png).
- * Used across Login Screens and PROMPT ERP / HRMS headers.
+ * Official High-Resolution PROMPT Solutions Logo rendered from Logos/PROMPT_SOLUTIONS_LOGO_FINAL.pdf
+ * & Logos/PROMPT_SOLUTIONS_LOGO_FINAL_INVERT.pdf:
+ * - 'color'  -> prompt_logo.png (Light surfaces)
+ * - 'invert' -> prompt_logo_invert.png (Dark Mode surfaces — white Prompt wordmark + gradient emblem)
+ * - 'white'  -> prompt_logo_white.png (Solid colored / gradient brand headers & banners)
  */
 export const PromptLogo: React.FC<PromptLogoProps> = ({
   variant = 'color',
@@ -196,6 +199,8 @@ export const PromptLogo: React.FC<PromptLogoProps> = ({
   const src =
     variant === 'white'
       ? '/assets/logos/prompt_logo_white.png'
+      : variant === 'invert'
+      ? '/assets/logos/prompt_logo_invert.png'
       : '/assets/logos/prompt_logo.png';
 
   return (
@@ -224,7 +229,10 @@ export const PromptLogo: React.FC<PromptLogoProps> = ({
             style={{
               height: Math.round(height * 0.56),
               width: 1,
-              background: variant === 'white' ? 'rgba(255,255,255,0.35)' : 'var(--ug-border-strong)',
+              background:
+                variant === 'white' || variant === 'invert'
+                  ? 'rgba(255,255,255,0.35)'
+                  : 'var(--ug-border-strong)',
             }}
           />
           <span
@@ -259,7 +267,7 @@ export const UniGlobalLoader: React.FC<UniGlobalLoaderProps> = ({
 }) => {
   const { isDarkTheme } = useTheme();
   const px = size === 'sm' ? 22 : size === 'lg' ? 46 : 32;
-  const logoVariant = isDarkTheme ? 'white' : 'color';
+  const logoVariant = isDarkTheme ? 'invert' : 'color';
   const content = (
     <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
       {brand === 'prompt' ? (

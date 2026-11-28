@@ -1372,7 +1372,7 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
           flexWrap: 'wrap',
         }}
       >
-        <PromptLogo variant={isDarkTheme ? 'white' : 'color'} height={38} badgeText="HRMS" />
+        <PromptLogo variant={isDarkTheme ? 'invert' : 'color'} height={38} badgeText="HRMS" />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
