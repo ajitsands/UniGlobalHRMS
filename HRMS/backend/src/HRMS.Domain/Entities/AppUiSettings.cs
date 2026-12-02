@@ -9,10 +9,10 @@ public class AppUiSettings
     public int Id { get; set; }
     public string ScopeKey { get; set; } = "GLOBAL_CORPORATE";
 
-    // Main Control Theme
-    public string ThemeMode { get; set; } = "uniglobal-light"; // uniglobal-light | single | gradient
-    public string PrimaryColor { get; set; } = "#1B365D";
-    public string GradientId { get; set; } = "uniglobal-brand";
+    // Main Control Theme (Default PROMPT ERP Brand #9E007E per Client CR 1.1)
+    public string ThemeMode { get; set; } = "single"; // uniglobal-light | single | gradient
+    public string PrimaryColor { get; set; } = "#9E007E";
+    public string GradientId { get; set; } = "prompt-maroon-glow";
 
     // Menu Layout & Behavior
     public string MenuLayout { get; set; } = "vertical"; // vertical | horizontal | docking | minimal

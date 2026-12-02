@@ -1,4 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  fetchPublicBootstrapConfig,
+  LiveSystemCounts,
+  SystemDefaultValueItem,
+} from '../../services/authConfigApi';
 import {
   fetchGlobalUiSettings,
   GlobalUiSettingsPayload,
@@ -42,7 +47,7 @@ function parseHexRgb(hex: string): [number, number, number] {
           .join('')
       : clean.padEnd(6, '0').slice(0, 6);
   const num = parseInt(full, 16);
-  if (Number.isNaN(num)) return [161, 7, 126];
+  if (Number.isNaN(num)) return [158, 0, 126];
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
@@ -88,7 +93,7 @@ export const SURFACE_THEME_PRESETS: SurfaceThemePreset[] = [
     id: 'prompt-maroon',
     name: 'Prompt Light',
     mode: 'light',
-    primary: '#A1077E',
+    primary: '#9E007E',
     bgPreview: '#f6f7f9',
     cardPreview: '#ffffff',
     hfText: '#1C252E',
@@ -98,7 +103,7 @@ export const SURFACE_THEME_PRESETS: SurfaceThemePreset[] = [
     id: 'prompt-dark',
     name: 'Prompt Dark',
     mode: 'dark',
-    primary: '#A1077E',
+    primary: '#9E007E',
     bgPreview: '#0b0f14',
     cardPreview: '#121820',
     hfText: '#f5f7fa',
@@ -210,8 +215,8 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
   {
     id: 'prompt-maroon-glow',
     name: 'Prompt Maroon Glow',
-    css: 'linear-gradient(135deg, #A1077E 0%, #5B0547 100%)',
-    primary: '#A1077E',
+    css: 'linear-gradient(135deg, #9E007E 0%, #C84AA5 100%)',
+    primary: '#9E007E',
   },
   {
     id: 'uniglobal-navy',
@@ -234,7 +239,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
 ];
 
 export const SINGLE_COLOR_PRESETS = [
-  { name: 'Prompt Maroon', hex: '#A1077E' },
+  { name: 'Maroon', hex: '#9E007E' },
   { name: 'UniGlobal Navy', hex: '#1B365D' },
   { name: 'UniGlobal Crimson', hex: '#B31B34' },
   { name: 'Royal Blue', hex: '#1d4ed8' },
@@ -335,6 +340,11 @@ interface ThemeContextValue {
   lastSavedBy: string;
   lastSavedAtUtc: string;
   saveGlobalSettingsToDb: (menuOrder?: string[]) => Promise<boolean>;
+  systemDefaults: Record<string, SystemDefaultValueItem>;
+  liveSystemCounts: LiveSystemCounts;
+  getDefaultText: (key: string, fallback?: string) => string;
+  formatCopyrightLine: () => string;
+  refreshPublicConfig: () => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -380,27 +390,27 @@ interface PersistedSettings {
 const DEFAULT_SETTINGS: PersistedSettings = {
   surfaceTheme: 'prompt-maroon',
   themeMode: 'single',
-  primaryColor: '#A1077E',
+  primaryColor: '#9E007E',
   gradientId: 'prompt-maroon-glow',
   menuLayout: 'vertical',
   menuSticky: true,
   headerFooterStyle: 'light',
-  headerFooterColor: '#A1077E',
+  headerFooterColor: '#9E007E',
   hfTextColor: '#1C252E',
-  hfGradStart: '#A1077E',
-  hfGradEnd: '#5B0447',
+  hfGradStart: '#9E007E',
+  hfGradEnd: '#C84AA5',
   hfGradAngle: 135,
   menuBgStyle: 'light',
-  menuBgColor: '#A1077E',
+  menuBgColor: '#9E007E',
   menuTextColor: '#1C252E',
-  menuGradStart: '#A1077E',
+  menuGradStart: '#9E007E',
   menuGradEnd: '#121820',
   menuGradAngle: 180,
   language: 'en',
   fontSizePx: 13.5,
   fontFamilyId: 'inter',
   cardShadowLevel: 1,
-  scrollbarColor: '#A1077E',
+  scrollbarColor: '#9E007E',
   quickAccessIds: ['dashboard', 'ui-kit', 'emp-directory', 'pay-run'],
   isMenuLocked: false,
   recentMenusLimit: 10,
@@ -414,19 +424,22 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   timeZone: 'Asia/Bahrain',
 };
 
+function normalizeLegacyMaroon(hex?: string | null): string {
+  if (!hex) return '#9E007E';
+  return hex.trim().toUpperCase() === '#A1077E' ? '#9E007E' : hex.trim();
+}
+
 function getLoginAccentSwatch(): string {
   try {
     const rawSession = sessionStorage.getItem('prompt_hrms_auth_session_v1');
     if (rawSession) {
       const parsedSession = JSON.parse(rawSession) as { accentHex?: string };
-      if (parsedSession?.accentHex) return parsedSession.accentHex;
+      if (parsedSession?.accentHex) return normalizeLegacyMaroon(parsedSession.accentHex);
     }
-    const savedSwatch = localStorage.getItem('prompt_hrms_login_swatch');
-    if (savedSwatch) return savedSwatch;
   } catch {
     // ignore storage errors
   }
-  return '#A1077E';
+  return '#9E007E';
 }
 
 function loadInitialSettings(): PersistedSettings {
@@ -441,7 +454,10 @@ function loadInitialSettings(): PersistedSettings {
       };
     }
     const merged: PersistedSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-    // Heal previous Dark Mode toggle that forced Midnight Dark (#3b82f6 Blue) instead of Login Screen color
+    merged.primaryColor = normalizeLegacyMaroon(merged.primaryColor);
+    merged.scrollbarColor = normalizeLegacyMaroon(merged.scrollbarColor);
+    merged.headerFooterColor = normalizeLegacyMaroon(merged.headerFooterColor);
+    merged.menuBgColor = normalizeLegacyMaroon(merged.menuBgColor);
     if (merged.surfaceTheme === 'midnight-dark' && merged.primaryColor.toLowerCase() === '#3b82f6') {
       merged.surfaceTheme = 'prompt-dark';
       merged.themeMode = 'single';
@@ -525,6 +541,46 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [dbConnected, setDbConnected] = useState<boolean>(false);
   const [lastSavedBy, setLastSavedBy] = useState<string>('');
   const [lastSavedAtUtc, setLastSavedAtUtc] = useState<string>('');
+  const [systemDefaults, setSystemDefaults] = useState<Record<string, SystemDefaultValueItem>>({});
+  const [liveSystemCounts, setLiveSystemCounts] = useState<LiveSystemCounts>({
+    activeCompanies: 0,
+    activeBranches: 0,
+    activeBusinessUnits: 0,
+    activeUsers: 0,
+  });
+
+  const refreshPublicConfig = useCallback(async () => {
+    const cfg = await fetchPublicBootstrapConfig();
+    if (!cfg) return;
+    setSystemDefaults(cfg.defaults || {});
+    if (cfg.counts) setLiveSystemCounts(cfg.counts);
+  }, []);
+
+  useEffect(() => {
+    refreshPublicConfig();
+  }, [refreshPublicConfig]);
+
+  const getDefaultText = useCallback(
+    (key: string, fallback = ''): string => {
+      const entry = systemDefaults[key];
+      if (!entry) return fallback;
+      if (language === 'ar' && entry.valueAr) return entry.valueAr;
+      return entry.valueEn || fallback;
+    },
+    [systemDefaults, language]
+  );
+
+  const formatCopyrightLine = useCallback((): string => {
+    const year = getDefaultText('COPYRIGHT_YEAR', String(new Date().getFullYear()));
+    const owner = getDefaultText('PRODUCT_OWNER', 'Prompt Solutions');
+    const company = getDefaultText('COMPANY_NAME', 'UniGlobal Consultancy Services W.L.L.');
+    const vendor = getDefaultText('VENDOR_NAME', 'SaNDS Lab Middle East W.L.L.');
+    const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+    if (language === 'ar') {
+      return `© ${year} ${owner} ${sep} ${company} ${sep} تطوير ${vendor}`;
+    }
+    return `© ${year} ${owner} ${sep} ${company} ${sep} Engineered by ${vendor}`;
+  }, [getDefaultText, language]);
 
   const setUserRole = (role: UserRole) => {
     setUserRoleState(role);
@@ -541,7 +597,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const hasSessionAccent = Boolean(sessionStorage.getItem('prompt_hrms_auth_session_v1'));
       const isDefaultUnmodifiedSeed =
         remote.themeMode === 'uniglobal-light' ||
-        (remote.primaryColor && remote.primaryColor.toUpperCase() === '#1B365D');
+        (remote.primaryColor &&
+          (remote.primaryColor.toUpperCase() === '#1B365D' || remote.primaryColor.toUpperCase() === '#A1077E'));
 
       if (hasSessionAccent || isDefaultUnmodifiedSeed) {
         setThemeMode('single');
@@ -549,8 +606,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setScrollbarColor(loginSwatch);
       } else {
         setThemeMode(remote.themeMode);
-        setPrimaryColor(remote.primaryColor);
-        setScrollbarColor(remote.scrollbarColor);
+        setPrimaryColor(normalizeLegacyMaroon(remote.primaryColor));
+        setScrollbarColor(normalizeLegacyMaroon(remote.scrollbarColor));
       }
       setGradientId(remote.gradientId);
       setMenuLayout(remote.menuLayout);
@@ -1019,6 +1076,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lastSavedBy,
         lastSavedAtUtc,
         saveGlobalSettingsToDb,
+        systemDefaults,
+        liveSystemCounts,
+        getDefaultText,
+        formatCopyrightLine,
+        refreshPublicConfig,
       }}
     >
       {children}

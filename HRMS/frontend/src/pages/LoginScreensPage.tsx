@@ -1,515 +1,669 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Checkbox,
-  HelpPopup,
-  Modal,
   PasswordResetOtpModal,
   PromptLogo,
-  RadioGroup,
-  SelectControl,
   SwitchToggle,
-  Tabs,
-  TextInput,
-  Tooltip,
   UniGlobalLoader,
   UserRole,
-  getStoredUserProfile,
-  verifyStoredUserPassword,
+  formatAppDateValue,
+  formatAppTimeValue,
+  AppDateFormat,
+  GulfTimeZoneId,
   useTheme,
   useToast,
 } from '@controls';
 import {
+  ArrowLeft,
   ArrowRight,
   Award,
-  Building2,
   CalendarCheck2,
-  CheckCircle2,
   Clock,
-  Fingerprint,
+  CreditCard,
+  Eye,
+  EyeOff,
   Globe,
-  KeyRound,
-  Layers,
-  LayoutDashboard,
+  IdCard,
   Lock,
   Mail,
-  Moon,
-  Palette,
-  RefreshCw,
+  Shield,
   ShieldCheck,
   Smartphone,
-  Sparkles,
-  Sun,
   User,
-  UserCheck,
   Users,
-  Wallet,
 } from 'lucide-react';
-
-export type LoginConceptId = 'studio' | 'horizon' | 'nocturne';
+import {
+  AllocatedBranchItem,
+  AuthenticatedUserResponse,
+  OtpIdentifyResponse,
+  OtpSendResponse,
+  identifyStaffForOtpApi,
+  loginWithPasswordApi,
+  sendOtpChallengeApi,
+  updateUserSessionPreferencesApi,
+  verifyOtpChallengeApi,
+} from '../services/authConfigApi';
 
 export interface AuthenticatedSession {
+  userDbId: number;
   userId: string;
+  email: string;
   displayName: string;
+  displayNameAr: string;
   roleTitle: string;
   role: UserRole;
-  companyCr: string;
-  companyLabel: string;
-  targetMenuId?: string;
-  loginConcept: LoginConceptId;
+  rawRole: string;
+  canCustomizeTheme: boolean;
+  preferredColorHex?: string | null;
+  branchId: number;
+  branchCode: string;
+  branchName: string;
+  branchNameAr: string;
+  companyId: number;
+  companyCode: string;
+  companyName: string;
+  companyNameAr: string;
+  allocatedBranches: AllocatedBranchItem[];
+  targetMenuId: string;
   accentHex: string;
 }
 
-export interface LoginScreensPageProps {
+interface LoginScreensPageProps {
   onAuthenticated: (session: AuthenticatedSession) => void;
-  isPreviewInsideApp?: boolean;
-  onReturnToApp?: () => void;
-  initialConcept?: LoginConceptId;
 }
 
-interface PromptSwatch {
-  name: string;
-  hex: string;
-}
-
-/**
- * Exact 16-Color Palette from Client's PROMPT Settings Concept Reference
- * Default: Maroon (#A1077E)
- */
-const PROMPT_PALETTES: PromptSwatch[] = [
-  { name: 'Maroon', hex: '#A1077E' },
-  { name: 'Green', hex: '#00A76F' },
-  { name: 'Olive', hex: '#6B8E23' },
-  { name: 'Purple', hex: '#7C3AED' },
-  { name: 'Amber', hex: '#F59E0B' },
-  { name: 'Red', hex: '#EF4444' },
-  { name: 'Rose', hex: '#E11D48' },
-  { name: 'Sky', hex: '#0EA5E9' },
-  { name: 'Cyan', hex: '#0891B2' },
-  { name: 'Slate', hex: '#475569' },
-  { name: 'Blue', hex: '#2563EB' },
-  { name: 'Teal', hex: '#0D9488' },
-  { name: 'Maroon 2', hex: '#A01800' },
-  { name: 'Magenta', hex: '#D912E6' },
-  { name: 'Navy Blue', hex: '#13215C' },
-  { name: 'Deep Blue', hex: '#243070' },
-];
-
-interface DemoPersona {
-  id: string;
-  label: string;
-  labelAr: string;
-  userId: string;
-  displayName: string;
-  roleTitle: string;
-  role: UserRole;
-  mobile: string;
-  companyCr: string;
-  defaultMenu: string;
-}
-
-const DEMO_PERSONAS: DemoPersona[] = [
-  {
-    id: 'superadmin',
-    label: 'SuperAdmin',
-    labelAr: 'المدير العام',
-    userId: 'ADMIN-01',
-    displayName: 'Ajit Kumar',
-    roleTitle: 'System SuperAdmin',
-    role: 'SuperAdmin',
-    mobile: '3944 0100',
-    companyCr: 'CR-102401',
-    defaultMenu: 'dashboard',
-  },
-  {
-    id: 'hr-mgr',
-    label: 'HR Manager',
-    labelAr: 'مدير الموارد البشرية',
-    userId: 'HR-MGR-02',
-    displayName: 'Sara Al-Khalifa',
-    roleTitle: 'Head of People & Culture',
-    role: 'SuperAdmin',
-    mobile: '3988 2210',
-    companyCr: 'CR-102401',
-    defaultMenu: 'emp-directory',
-  },
-  {
-    id: 'payroll',
-    label: 'Payroll Lead',
-    labelAr: 'مسؤول الرواتب',
-    userId: 'PAY-04',
-    displayName: 'Khalid Mansoor',
-    roleTitle: 'Finance & WPS Payroll Lead',
-    role: 'User',
-    mobile: '3612 8840',
-    companyCr: 'CR-102402',
-    defaultMenu: 'pay-run',
-  },
-  {
-    id: 'ess',
-    label: 'Employee ESS',
-    labelAr: 'الخدمة الذاتية',
-    userId: 'EMP-1012',
-    displayName: 'Noora Al-Doseri',
-    roleTitle: 'Senior Consultant (Self-Service)',
-    role: 'User',
-    mobile: '3320 1012',
-    companyCr: 'CR-102403',
-    defaultMenu: 'att-leave',
-  },
-];
-
-const COMPANY_BRANCH_OPTIONS = [
-  {
-    value: 'CR-102401',
-    label: 'UniGlobal Consultancy W.L.L. — HQ Manama',
-    group: 'CR 102401-1',
-  },
-  {
-    value: 'CR-102402',
-    label: 'UniGlobal Outsourcing & Staffing — Seef Branch',
-    group: 'CR 102402-1',
-  },
-  {
-    value: 'CR-102403',
-    label: 'UniGlobal Advisory & Training — Diplomatic Area',
-    group: 'CR 102403-1',
-  },
-  {
-    value: 'CR-102404',
-    label: 'Prompt Solutions ERP Shared Services — Riffa',
-    group: 'CR 102404-1',
-  },
-];
-
-interface ModuleSpotlight {
+interface HrModuleDescriptor {
   id: string;
   title: string;
   titleAr: string;
-  metric: string;
-  summary: string;
-  summaryAr: string;
-  menuId: string;
+  desc: string;
+  descAr: string;
   icon: React.ReactNode;
+  getLiveStat: (counts: {
+    activeCompanies: number;
+    activeBranches: number;
+    activeBusinessUnits: number;
+    activeUsers: number;
+  }, isAr: boolean) => string;
 }
 
-const HR_MODULES: ModuleSpotlight[] = [
+/**
+ * Client CR 1.2 & 1.3:
+ * - Attendance tab removed (moved to "Open Attendance Check-In immediately" toggle in form)
+ * - Open Module button removed from all tabs
+ * - Live counts computed from SQL Server (Companies, Branches, Business Units)
+ */
+const STUDIO_MODULES: HrModuleDescriptor[] = [
   {
     id: 'employees',
     title: 'Employees',
     titleAr: 'الموظفون',
-    metric: '4 CRs • 5 Business Units',
-    summary: 'Unified digital personnel files, CPR/Passport expiry alerts, and multi-CR transfers.',
-    summaryAr: 'ملفات الموظفين الرقمية الموحدة وتنبيهات انتهاء الوثائق ونقل السجلات التجارية.',
-    menuId: 'emp-directory',
-    icon: <Users size={18} />,
-  },
-  {
-    id: 'attendance',
-    title: 'Attendance',
-    titleAr: 'الحضور والانصراف',
-    metric: '98.6% Real-Time Sync',
-    summary: 'Biometric terminal punches, mobile geo-fenced check-in, and shift roster automation.',
-    summaryAr: 'ربط أجهزة البصمة وتسجيل الحضور عبر الجوال وجدولة المناوبات.',
-    menuId: 'att-biometric',
-    icon: <Clock size={18} />,
+    desc: 'Unified digital personnel files, CPR/Passport expiry alerts, and multi-branch workforce management.',
+    descAr: 'ملفات الموظفين الرقمية الموحدة، تنبيهات انتهاء البطاقة السكانية والجواز، وإدارة الفروع.',
+    icon: <Users size={16} />,
+    getLiveStat: (c, isAr) =>
+      isAr
+        ? `${c.activeCompanies} شركات · ${c.activeBusinessUnits} وحدات عمل`
+        : `${c.activeCompanies} Companies · ${c.activeBusinessUnits} Business Units`,
   },
   {
     id: 'leave',
     title: 'Leave',
     titleAr: 'الإجازات',
-    metric: 'Bahrain Labour Law Ready',
-    summary: 'Automated annual, sick,hajj & maternity accruals with multi-level manager approvals.',
-    summaryAr: 'احتساب تلقائي لرصيد الإجازات السنوية والمرضية مع سلسلة موافقات مرنة.',
-    menuId: 'att-leave',
-    icon: <CalendarCheck2 size={18} />,
+    desc: 'Annual, sick, maternity, Hajj, and air-ticket accruals with multi-level manager approval routing.',
+    descAr: 'الإجازات السنوية والمرضية والحج وتذاكر السفر مع مسارات اعتماد متعددة المستويات.',
+    icon: <CalendarCheck2 size={16} />,
+    getLiveStat: (c, isAr) =>
+      isAr ? `${c.activeBranches} فروع نشطة` : `${c.activeBranches} Active Branches`,
   },
   {
     id: 'payroll',
     title: 'Payroll',
-    titleAr: 'الرواتب ونهاية الخدمة',
-    metric: 'WPS SIF + GOSI + EOSB',
-    summary: 'One-click monthly payroll validation, indemnity accrual, and PROMPT ERP GL posting.',
-    summaryAr: 'مسير رواتب معتمد مع نظام حماية الأجور والتأمينات ومكافأة نهاية الخدمة.',
-    menuId: 'pay-run',
-    icon: <Wallet size={18} />,
+    titleAr: 'الرواتب',
+    desc: 'Bahrain SIO / GOSI statutory contributions, WPS bank files, EOSB indemnity, and PROMPT ERP journal sync.',
+    descAr: 'مساهمات التأمينات الاجتماعية، ملفات حماية الأجور WPS، مكافأة نهاية الخدمة والربط مع PROMPT ERP.',
+    icon: <CreditCard size={16} />,
+    getLiveStat: (c, isAr) =>
+      isAr
+        ? `${c.activeCompanies} سجلات تجارية · دقة 3 خانات`
+        : `${c.activeCompanies} Legal Entities · WPS & EOSB`,
   },
   {
-    id: 'selfservice',
+    id: 'self-service',
     title: 'Self-Service',
     titleAr: 'الخدمة الذاتية',
-    metric: 'EN / AR Web & Mobile',
-    summary: 'Instant payslips, salary certificates, profile updates, and OTP passwordless access.',
-    summaryAr: 'قسائم الرواتب وشهادات الراتب وتحديث البيانات برمز التحقق السريع.',
-    menuId: 'emp-letters',
-    icon: <Smartphone size={18} />,
+    desc: 'Mobile-ready payslips, leave applications, HR salary certificates, and document renewal requests.',
+    descAr: 'قسائم الرواتب عبر الجوال، طلبات الإجازة، شهادات الراتب وتحديث الوثائق.',
+    icon: <Smartphone size={16} />,
+    getLiveStat: (c, isAr) =>
+      isAr ? `${c.activeUsers} حسابات مفعلة` : `${c.activeUsers} Active Staff Accounts`,
   },
   {
-    id: 'appraisals',
+    id: 'recruitment',
     title: 'Recruitment & KPI',
-    titleAr: 'التوظيف وتقييم الأداء',
-    metric: '360° Talent Lifecycle',
-    summary: 'Multi-stakeholder interview scheduling, onboarding checklists, and KPI appraisals.',
-    summaryAr: 'جدولة المقابلات ومهام التعيين وتقييم الأداء الدوري.',
-    menuId: 'emp-onboarding',
-    icon: <Award size={18} />,
+    titleAr: 'التوظيف والأداء',
+    desc: 'Manpower requisitions, structured candidate pipelines, probation reviews, and weighted KPI appraisals.',
+    descAr: 'طلبات التوظيف، متابعة المرشحين، تقييم فترة التجربة ومؤشرات الأداء الرئيسية.',
+    icon: <Award size={16} />,
+    getLiveStat: (c, isAr) =>
+      isAr ? `${c.activeBusinessUnits} وحدات عمل` : `${c.activeBusinessUnits} Business Units`,
   },
 ];
 
+const REMEMBERED_STAFF_KEY = 'prompt_hrms_remembered_staff_id';
+
 function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
-  const num = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
-  const r = (num >> 16) & 255;
-  const g = (num >> 8) & 255;
-  const b = num & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return `rgba(158, 0, 126, ${alpha})`;
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`;
 }
 
-function darkenHex(hex: string, factor = 0.2): string {
-  const clean = hex.replace('#', '');
-  const num = parseInt(clean, 16);
+function darkenHex(hex: string, factor = 0.14): string {
+  const clean = hex.replace('#', '').trim();
+  const num = parseInt(clean.padEnd(6, '0').slice(0, 6), 16);
+  if (Number.isNaN(num)) return '#820068';
   const r = Math.max(0, Math.round(((num >> 16) & 255) * (1 - factor)));
   const g = Math.max(0, Math.round(((num >> 8) & 255) * (1 - factor)));
   const b = Math.max(0, Math.round((num & 255) * (1 - factor)));
   return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function lightenHex(hex: string, factor = 0.38): string {
-  const clean = hex.replace('#', '');
-  const num = parseInt(clean, 16);
-  const r = Math.min(255, Math.round(((num >> 16) & 255) + (255 - ((num >> 16) & 255)) * factor));
-  const g = Math.min(255, Math.round(((num >> 8) & 255) + (255 - ((num >> 8) & 255)) * factor));
-  const b = Math.min(255, Math.round((num & 255) + (255 - (num & 255)) * factor));
-  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({
-  onAuthenticated,
-  isPreviewInsideApp = false,
-  onReturnToApp,
-  initialConcept = 'studio',
+/* ============================================================================
+   POST-SIGN-IN BRANCH SELECTION SCREEN (Client CR 5.1 & Mobile Screen 5)
+   100% DB-Driven: Shows ONLY branches allocated to the signed-in user in SQL Server
+   ============================================================================ */
+export interface BranchSelectionScreenProps {
+  user: AuthenticatedUserResponse;
+  openAttendanceImmediately: boolean;
+  brandHex: string;
+  onBranchConfirmed: (branch: AllocatedBranchItem, rememberChoice: boolean) => void;
+  onCancelSignOut: () => void;
+}
+
+export const BranchSelectionScreen: React.FC<BranchSelectionScreenProps> = ({
+  user,
+  openAttendanceImmediately,
+  brandHex,
+  onBranchConfirmed,
+  onCancelSignOut,
 }) => {
+  const { language, formatCopyrightLine } = useTheme();
+  const isAr = language === 'ar';
+
+  const initialBranchId = useMemo(() => {
+    if (
+      user.preferredBranchId &&
+      user.allocatedBranches.some((b) => b.branchId === user.preferredBranchId)
+    ) {
+      return user.preferredBranchId;
+    }
+    const def = user.allocatedBranches.find((b) => b.isDefault);
+    return def ? def.branchId : user.allocatedBranches[0]?.branchId ?? 0;
+  }, [user]);
+
+  const [selectedBranchId, setSelectedBranchId] = useState<number>(initialBranchId);
+  const [rememberChoice, setRememberChoice] = useState<boolean>(Boolean(user.preferredBranchId));
+
+  const firstName = useMemo(() => {
+    const label = isAr && user.displayNameAr ? user.displayNameAr : user.displayName;
+    return label.trim().split(/\s+/)[0] || label;
+  }, [isAr, user.displayName, user.displayNameAr]);
+
+  const handleContinue = (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosen =
+      user.allocatedBranches.find((b) => b.branchId === selectedBranchId) ??
+      user.allocatedBranches[0];
+    if (chosen) {
+      onBranchConfirmed(chosen, rememberChoice);
+    }
+  };
+
+  return (
+    <div
+      className="ug-login-scope"
+      style={{
+        ['--ug-primary' as string]: brandHex,
+        ['--ug-primary-hover' as string]: darkenHex(brandHex, 0.14),
+        ['--ug-primary-soft' as string]: hexToRgba(brandHex, 0.1),
+        ['--ug-active-bg' as string]: brandHex,
+        background: '#F8FAFC',
+        justifyContent: 'space-between',
+        padding: '24px 18px',
+      }}
+    >
+      {/* Top Header matching Mobile Screen 5 */}
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 480,
+          margin: '0 auto',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+        }}
+      >
+        <PromptLogo variant="color" height={34} />
+        <button
+          type="button"
+          onClick={onCancelSignOut}
+          title={isAr ? 'تبديل الحساب' : 'Signed in — click to cancel / switch account'}
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: '50%',
+            border: 'none',
+            background: hexToRgba(brandHex, 0.12),
+            color: brandHex,
+            fontWeight: 800,
+            fontSize: '0.92rem',
+            cursor: 'pointer',
+            display: 'grid',
+            placeItems: 'center',
+          }}
+        >
+          {getInitials(user.displayName)}
+        </button>
+      </div>
+
+      {/* Main Branch Selection Card */}
+      <form
+        onSubmit={handleContinue}
+        className="ug-login-fade-panel"
+        style={{
+          width: '100%',
+          maxWidth: 480,
+          margin: '18px auto',
+          background: '#FFFFFF',
+          border: '1px solid #E2E8F0',
+          borderRadius: 20,
+          padding: '28px 24px',
+          boxShadow: '0 16px 40px rgba(15, 23, 42, 0.06)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 18,
+        }}
+      >
+        <div>
+          <h1 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800, color: '#1C252E' }}>
+            {isAr ? 'اختر الفرع' : 'Select branch'}
+          </h1>
+          <p style={{ margin: '6px 0 0', fontSize: '0.96rem', color: '#637381' }}>
+            {isAr
+              ? `مرحباً ${firstName}، اختر الفرع الذي ترغب بالعمل فيه اليوم.`
+              : `Hi ${firstName}, choose where you want to work today.`}
+          </p>
+        </div>
+
+        <div role="radiogroup" aria-label="Allocated branches" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {user.allocatedBranches.map((br) => {
+            const selected = br.branchId === selectedBranchId;
+            return (
+              <button
+                key={br.branchId}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setSelectedBranchId(br.branchId)}
+                style={{
+                  width: '100%',
+                  textAlign: 'start',
+                  padding: '16px 18px',
+                  borderRadius: 14,
+                  border: selected ? `2px solid ${brandHex}` : '1px solid #D8DEE6',
+                  background: selected ? hexToRgba(brandHex, 0.05) : '#FFFFFF',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: selected ? `6px solid ${brandHex}` : '2px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    flexShrink: 0,
+                    boxSizing: 'border-box',
+                  }}
+                />
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                  <strong style={{ fontSize: '0.98rem', color: '#1C252E' }}>
+                    {isAr && br.companyNameAr ? br.companyNameAr : br.companyName}
+                  </strong>
+                  <span style={{ fontSize: '0.88rem', color: '#637381' }}>
+                    {isAr && br.branchNameAr ? br.branchNameAr : br.branchName}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <p style={{ margin: 0, fontSize: '0.82rem', color: '#637381', lineHeight: 1.5 }}>
+          {isAr
+            ? 'تظهر فقط الفروع المخصصة لحسابك في قاعدة البيانات. في حال وجود فرع واحد يتم تخطي هذه الخطوة تلقائياً.'
+            : 'Only the branches allocated to your user are listed. With one branch, this step is skipped.'}
+        </p>
+
+        <Checkbox
+          checked={rememberChoice}
+          onChange={setRememberChoice}
+          label={isAr ? 'تذكر اختياري' : 'Remember my choice'}
+        />
+
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          style={{ width: '100%', justifyContent: 'center', minHeight: 52 }}
+        >
+          {isAr ? 'متابعة' : 'Continue'}
+        </Button>
+
+        <div style={{ textAlign: 'center', fontSize: '0.82rem', color: '#637381' }}>
+          {openAttendanceImmediately
+            ? isAr
+              ? 'سيتم فتح شاشة تسجيل الحضور مباشرة.'
+              : 'Then opens Attendance Check-In immediately.'
+            : isAr
+            ? 'سيتم فتح آخر صفحة قمت بزيارتها قبل تسجيل الخروج.'
+            : 'Then opens the last page you used before signing out.'}
+        </div>
+      </form>
+
+      {/* Consistent DB Copyright Line (Client CR 4.2) */}
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 480,
+          margin: '0 auto',
+          textAlign: 'center',
+          fontSize: '0.78rem',
+          color: '#637381',
+          lineHeight: 1.5,
+        }}
+      >
+        {formatCopyrightLine()}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   APPROVED PRODUCTION SIGN-IN SCREEN — STUDIO SPLIT (Client CR 1.1 – 6.2)
+   ============================================================================ */
+export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthenticated }) => {
   const {
     language,
     setLanguage,
-    fontSizePx,
-    setFontSizePx,
     setUserRole,
     setThemeMode,
     setPrimaryColor,
     setScrollbarColor,
-    isDarkTheme,
-    setDarkMode,
-    formatDate,
-    formatTime,
-    timeZone,
+    liveSystemCounts,
+    getDefaultText,
+    formatCopyrightLine,
   } = useTheme();
   const toast = useToast();
   const isAr = language === 'ar';
 
-  // Active Login Concept & PROMPT Theme Swatch (Defaults to #A1077E Maroon per client sample)
-  const [concept, setConcept] = useState<LoginConceptId>(() => {
-    const saved = localStorage.getItem('prompt_hrms_login_concept') as LoginConceptId | null;
-    return saved && ['studio', 'horizon', 'nocturne'].includes(saved) ? saved : initialConcept;
-  });
-  const [swatchHex, setSwatchHex] = useState<string>(
-    () => localStorage.getItem('prompt_hrms_login_swatch') || '#A1077E'
-  );
-  const [loginDark, setLoginDark] = useState<boolean>(() => isDarkTheme);
-  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
-  const [syncThemeOnLogin, setSyncThemeOnLogin] = useState<boolean>(true);
-  const paletteRef = useRef<HTMLDivElement>(null);
+  // Brand colours & regional format strictly from dbo.SystemDefaultValues (Client CR 1.1, 2.1, 2.7, 4.1)
+  const signInBrandHex = getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E');
+  const signInGradEndHex = getDefaultText('DEFAULT_BRAND_GRADIENT_END', '#C84AA5');
+  const defaultTz = (getDefaultText('DEFAULT_TIMEZONE', 'Asia/Bahrain') || 'Asia/Bahrain') as GulfTimeZoneId;
+  const defaultDateFmt = (getDefaultText('DEFAULT_DATE_FORMAT', 'DD-MM-YYYY') || 'DD-MM-YYYY') as AppDateFormat;
+  const productName = getDefaultText('PRODUCT_NAME', 'PROMPT HRMS');
 
-  // Interactive Form State
-  const [selectedPersonaId, setSelectedPersonaId] = useState<string>('superadmin');
-  const [userId, setUserId] = useState<string>('ADMIN-01');
-  const [password, setPassword] = useState<string>(
-    () => getStoredUserProfile('ADMIN-01', 'Ajit Kumar').password
+  // Left Panel Module Spotlight (No Attendance tab, No Open Module button — CR 1.2 & 1.3)
+  const [activeModuleId, setActiveModuleId] = useState<string>('employees');
+  const activeModule = useMemo(
+    () => STUDIO_MODULES.find((m) => m.id === activeModuleId) ?? STUDIO_MODULES[0],
+    [activeModuleId]
   );
-  const [mobileNo, setMobileNo] = useState<string>('3944 0100');
-  const [companyCr, setCompanyCr] = useState<string>('CR-102401');
+
+  // Auth Tabs: 'password' | 'otp'
+  const [authTab, setAuthTab] = useState<'password' | 'otp'>('password');
+
+  // Password Form State (CR 2.8 & 2.9)
+  const [userId, setUserId] = useState<string>(
+    () => localStorage.getItem(REMEMBERED_STAFF_KEY) || 'ADMIN-01'
+  );
+  const [password, setPassword] = useState<string>('Prompt@2026');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [openAttendanceCheckIn, setOpenAttendanceCheckIn] = useState<boolean>(false); // Off by default (CR 2.8.2)
   const [rememberMe, setRememberMe] = useState<boolean>(true);
-  const [erpMode, setErpMode] = useState<string>('connected');
-  const [launchSelfServiceCheckIn, setLaunchSelfServiceCheckIn] = useState<boolean>(false);
   const [capsLockOn, setCapsLockOn] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>('');
   const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
 
-  // OTP Interactive State
-  const [otpSent, setOtpSent] = useState<boolean>(false);
+  // 3-Step One-Time Code State (CR 3.1 & 3.2 — Server-Masked Details)
+  const [otpStep, setOtpStep] = useState<1 | 2 | 3>(1);
+  const [otpStaffIdentifier, setOtpStaffIdentifier] = useState<string>(
+    () => localStorage.getItem(REMEMBERED_STAFF_KEY) || 'EMP-1012'
+  );
+  const [otpIdentified, setOtpIdentified] = useState<OtpIdentifyResponse | null>(null);
+  const [otpSentInfo, setOtpSentInfo] = useState<OtpSendResponse | null>(null);
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [otpCountdown, setOtpCountdown] = useState<number>(0);
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const DEMO_OTP = '482910';
 
-  // Concept-specific Interactive State
-  const [activeSpotlightId, setActiveSpotlightId] = useState<string>('employees');
-  const [horizonStep, setHorizonStep] = useState<1 | 2>(1);
-  const [nocturneAuthTab, setNocturneAuthTab] = useState<'password' | 'otp'>('password');
-  const [liveNow, setLiveNow] = useState<Date>(() => new Date());
+  // Post-Sign-In Pending Multi-Branch User (CR 5.1)
+  const [pendingBranchUser, setPendingBranchUser] = useState<AuthenticatedUserResponse | null>(null);
 
-  // Modals (Forgot Password via Email+OTP & PROMPT ERP SSO Handshake)
+  // Forgot Password Modal
   const [forgotOpen, setForgotOpen] = useState<boolean>(false);
 
-  const [erpModalOpen, setErpModalOpen] = useState<boolean>(false);
-  const [erpTenantCode, setErpTenantCode] = useState<string>('PROMPT-BH-PROD');
-
-  // Switch concept while keeping White / Light theme as the default across all 3 screens
-  const handleSelectConcept = (next: LoginConceptId) => {
-    setConcept(next);
-    setFormError('');
-    try {
-      localStorage.setItem('prompt_hrms_login_concept', next);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSelectSwatch = (hex: string) => {
-    setSwatchHex(hex);
-    try {
-      localStorage.setItem('prompt_hrms_login_swatch', hex);
-      const rawSession = sessionStorage.getItem('prompt_hrms_auth_session_v1');
-      if (rawSession) {
-        const parsed = JSON.parse(rawSession);
-        parsed.accentHex = hex;
-        sessionStorage.setItem('prompt_hrms_auth_session_v1', JSON.stringify(parsed));
-      }
-    } catch {
-      // ignore
-    }
-    if (syncThemeOnLogin) {
-      setThemeMode('single');
-      setPrimaryColor(hex);
-      setScrollbarColor(hex);
-    }
-  };
-
-  const handleToggleLoginDark = () => {
-    const next = !loginDark;
-    setLoginDark(next);
-    if (syncThemeOnLogin) {
-      setDarkMode(next);
-    }
-  };
-
-  // Close palette popover on outside click
+  // Live Clock for Date + TimeZone + Time (CR 2.1)
+  const [liveNow, setLiveNow] = useState<Date>(() => new Date());
   useEffect(() => {
-    const onDocDown = (e: MouseEvent) => {
-      if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) {
-        setPaletteOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    const t = window.setInterval(() => setLiveNow(new Date()), 1000);
+    return () => window.clearInterval(t);
   }, []);
 
-  // Live clock for Nocturne & Studio
-  useEffect(() => {
-    const timer = window.setInterval(() => setLiveNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // OTP countdown timer
   useEffect(() => {
     if (otpCountdown <= 0) return;
     const t = window.setTimeout(() => setOtpCountdown((c) => c - 1), 1000);
     return () => window.clearTimeout(t);
   }, [otpCountdown]);
 
-  const applyPersona = (p: DemoPersona) => {
-    setSelectedPersonaId(p.id);
-    setUserId(p.userId);
-    setPassword(getStoredUserProfile(p.userId, p.displayName).password);
-    setMobileNo(p.mobile);
-    setCompanyCr(p.companyCr);
-    setFormError('');
-    toast.info(
-      isAr ? `تم اختيار حساب: ${p.labelAr}` : `Loaded ${p.label} Profile`,
-      `${p.displayName} (${p.userId}) • ${p.roleTitle}`,
-      2400
+  const liveClockDisplay = useMemo(() => {
+    const datePart = formatAppDateValue(liveNow, defaultDateFmt, defaultTz);
+    const timePart = formatAppTimeValue(liveNow, '12h', defaultTz, true);
+    return { datePart, tzPart: defaultTz, timePart };
+  }, [liveNow, defaultDateFmt, defaultTz]);
+
+  // Finalize session after branch resolution (auto-selected for 1 branch, or chosen on Select branch screen for 2+ branches)
+  const finalizeSessionWithBranch = async (
+    authUser: AuthenticatedUserResponse,
+    selectedBranch: AllocatedBranchItem,
+    rememberBranchChoice: boolean
+  ) => {
+    const mappedUiRole: UserRole = authUser.role === 'SuperAdmin' ? 'SuperAdmin' : 'User';
+    setUserRole(mappedUiRole);
+
+    // Client CR 5.2: Apply user's permitted colour AFTER sign-in; otherwise default #9E007E
+    const userHex =
+      authUser.canCustomizeTheme && authUser.preferredColorHex
+        ? authUser.preferredColorHex
+        : signInBrandHex;
+    setThemeMode('single');
+    setPrimaryColor(userHex);
+    setScrollbarColor(userHex);
+
+    // Client CR 2.8 & 5.4:
+    // If "Open Attendance Check-In immediately" was turned ON -> 'att-biometric'
+    // Otherwise -> user's saved LastVisitedMenuId from SQL Server, or 'dashboard' on first sign-in
+    const resolvedTargetMenu = openAttendanceCheckIn
+      ? 'att-biometric'
+      : authUser.lastVisitedMenuId || 'dashboard';
+
+    if (rememberBranchChoice) {
+      await updateUserSessionPreferencesApi(authUser.userId, {
+        preferredBranchId: selectedBranch.branchId,
+      });
+    }
+
+    const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+    toast.success(
+      isAr ? `مرحباً، ${authUser.displayNameAr || authUser.displayName}` : `Welcome, ${authUser.displayName}`,
+      `${selectedBranch.companyName} ${sep} ${selectedBranch.branchName}`
     );
+
+    onAuthenticated({
+      userDbId: authUser.userDbId,
+      userId: authUser.userId,
+      email: authUser.email,
+      displayName: authUser.displayName,
+      displayNameAr: authUser.displayNameAr || authUser.displayName,
+      roleTitle: authUser.roleTitle,
+      role: mappedUiRole,
+      rawRole: authUser.role,
+      canCustomizeTheme: authUser.canCustomizeTheme,
+      preferredColorHex: authUser.preferredColorHex,
+      branchId: selectedBranch.branchId,
+      branchCode: selectedBranch.branchCode,
+      branchName: selectedBranch.branchName,
+      branchNameAr: selectedBranch.branchNameAr || selectedBranch.branchName,
+      companyId: selectedBranch.companyId,
+      companyCode: selectedBranch.companyCode,
+      companyName: selectedBranch.companyName,
+      companyNameAr: selectedBranch.companyNameAr || selectedBranch.companyName,
+      allocatedBranches: authUser.allocatedBranches,
+      targetMenuId: resolvedTargetMenu,
+      accentHex: userHex,
+    });
   };
 
-  const activeSpotlight = useMemo(
-    () => HR_MODULES.find((m) => m.id === activeSpotlightId) ?? HR_MODULES[0],
-    [activeSpotlightId]
-  );
-
-  const activeSwatchName = useMemo(
-    () => PROMPT_PALETTES.find((s) => s.hex.toLowerCase() === swatchHex.toLowerCase())?.name ?? 'Custom',
-    [swatchHex]
-  );
-
-  // Scoped CSS tokens so every @controls component inside Login adopts #A1077E (or chosen swatch) + Light/Dark
-  const effectivePrimary = loginDark ? lightenHex(swatchHex, 0.22) : swatchHex;
-  const heroBgGradient = `linear-gradient(145deg, ${swatchHex} 0%, ${darkenHex(swatchHex, 0.34)} 100%)`;
-
-  const scopedThemeVars: React.CSSProperties = {
-    ['--ug-primary' as string]: effectivePrimary,
-    ['--ug-primary-hover' as string]: darkenHex(effectivePrimary, 0.14),
-    ['--ug-primary-soft' as string]: hexToRgba(effectivePrimary, loginDark ? 0.22 : 0.11),
-    ['--ug-active-bg' as string]: swatchHex,
-    ['--ug-accent' as string]: '#F7A600',
-    ...(loginDark
-      ? {
-          ['--ug-bg' as string]: '#0B0F14',
-          ['--ug-surface' as string]: '#121820',
-          ['--ug-surface-alt' as string]: '#1B232C',
-          ['--ug-text' as string]: '#F5F7FA',
-          ['--ug-text-secondary' as string]: '#C4CDD5',
-          ['--ug-muted' as string]: '#9AA6B2',
-          ['--ug-border' as string]: 'rgba(154, 166, 178, 0.16)',
-          ['--ug-border-strong' as string]: 'rgba(154, 166, 178, 0.28)',
-        }
-      : {
-          ['--ug-bg' as string]: '#F6F7F9',
-          ['--ug-surface' as string]: '#FFFFFF',
-          ['--ug-surface-alt' as string]: '#F0F3F7',
-          ['--ug-text' as string]: '#1C252E',
-          ['--ug-text-secondary' as string]: '#454F5B',
-          ['--ug-muted' as string]: '#637381',
-          ['--ug-border' as string]: 'rgba(145, 158, 171, 0.26)',
-          ['--ug-border-strong' as string]: 'rgba(145, 158, 171, 0.42)',
-        }),
-  };
-
-  const checkCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    setCapsLockOn(e.getModifierState('CapsLock'));
-  };
-
-  const handleSendOtp = () => {
-    if (!userId.trim()) {
-      setFormError(isAr ? 'يرجى إدخال الرقم الوظيفي أو البريد الإلكتروني.' : 'Please enter your Employee ID or email first.');
+  // Post-auth Branch Allocation Router (CR 5.1.1 – 5.1.4)
+  const routeAuthenticatedUser = async (authUser: AuthenticatedUserResponse) => {
+    const branches = authUser.allocatedBranches || [];
+    if (branches.length === 0) {
+      // CR 5.1.4: User has NO branch assigned in SQL Server -> block sign-in
+      setFormError(
+        isAr
+          ? 'لا يوجد أي فرع مخصص لحسابك. يرجى التواصل مع مسؤول النظام.'
+          : 'No branch is assigned to your account. Please contact your administrator.'
+      );
       return;
     }
+
+    if (branches.length === 1) {
+      // CR 5.1.2: User has ONE branch -> select automatically and skip Branch Selection screen
+      await finalizeSessionWithBranch(authUser, branches[0], false);
+      return;
+    }
+
+    // CR 5.1.3: User has MORE THAN ONE branch -> show Select branch screen
+    setPendingBranchUser(authUser);
+  };
+
+  const handlePasswordSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanId = userId.trim();
+    if (!cleanId) {
+      setFormError(isAr ? 'يرجى إدخال اسم المستخدم أو البريد الإلكتروني.' : 'Please enter your User ID or Email.');
+      return;
+    }
+    if (!password) {
+      setFormError(isAr ? 'يرجى إدخال كلمة المرور.' : 'Please enter your Password.');
+      return;
+    }
+
     setFormError('');
-    setOtpSent(true);
-    setOtpCountdown(59);
-    setOtpDigits(['', '', '', '', '', '']);
-    toast.info(
-      isAr ? 'تم إرسال رمز التحقق' : 'Verification Code Sent',
-      isAr
-        ? `تم إرسال الرمز إلى +973 ${mobileNo} (رمز التجربة: ${DEMO_OTP})`
-        : `Sent to +973 ${mobileNo} — Demo OTP: ${DEMO_OTP}`
-    );
-    window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    setIsAuthenticating(true);
+    try {
+      const authUser = await loginWithPasswordApi(cleanId, password);
+      if (rememberMe) {
+        localStorage.setItem(REMEMBERED_STAFF_KEY, authUser.userId);
+      } else {
+        localStorage.removeItem(REMEMBERED_STAFF_KEY);
+      }
+      await routeAuthenticatedUser(authUser);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Invalid User ID / Email or Password.');
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  // OTP Step 1 -> Step 2 (Server-Side Masking Lookup)
+  const handleOtpIdentifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanId = otpStaffIdentifier.trim();
+    if (!cleanId) {
+      setFormError(isAr ? 'يرجى إدخال الرقم الوظيفي أو البريد الإلكتروني.' : 'Please enter your Staff ID or Email.');
+      return;
+    }
+
+    setFormError('');
+    setIsAuthenticating(true);
+    try {
+      const masked = await identifyStaffForOtpApi(cleanId);
+      setOtpIdentified(masked);
+      setOtpStep(2);
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'No active staff record was found for that Staff ID or Email.'
+      );
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  // OTP Step 2 -> Step 3 (Send Code strictly to Registered Mobile)
+  const handleOtpSendCode = async () => {
+    if (!otpIdentified || !otpIdentified.hasRegisteredMobile) return;
+    setFormError('');
+    setIsAuthenticating(true);
+    try {
+      const sent = await sendOtpChallengeApi(otpIdentified.lookupToken);
+      setOtpSentInfo(sent);
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpCountdown(sent.resendCooldownSeconds || 30);
+      setOtpStep(3);
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to send verification code.');
+    } finally {
+      setIsAuthenticating(false);
+    }
   };
 
   const handleOtpDigitChange = (idx: number, raw: string) => {
     const clean = raw.replace(/\D/g, '');
     if (clean.length > 1) {
-      // Handle full 6-digit paste
       const chars = clean.slice(0, 6).split('');
       const next = [...otpDigits];
       chars.forEach((ch, i) => {
         if (idx + i < 6) next[idx + i] = ch;
       });
       setOtpDigits(next);
-      const focusIdx = Math.min(5, idx + chars.length);
-      otpRefs.current[focusIdx]?.focus();
+      otpRefs.current[Math.min(5, idx + chars.length)]?.focus();
       return;
     }
     const next = [...otpDigits];
@@ -526,1604 +680,1084 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({
     }
   };
 
-  const fillDemoOtp = () => {
-    setOtpDigits(DEMO_OTP.split(''));
+  // OTP Step 3 -> Verify & Sign In
+  const handleOtpVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpSentInfo) return;
+    const code = otpDigits.join('');
+    if (code.length < 6) {
+      setFormError(isAr ? 'يرجى إدخال الرمز المكون من 6 أرقام.' : 'Please enter the 6-digit verification code.');
+      return;
+    }
+
     setFormError('');
-  };
-
-  const completeSignIn = (overrideMenuId?: string, viaMethod = 'Password') => {
-    const persona =
-      DEMO_PERSONAS.find((p) => p.userId.toLowerCase() === userId.trim().toLowerCase()) ??
-      DEMO_PERSONAS.find((p) => p.id === selectedPersonaId) ??
-      DEMO_PERSONAS[0];
-    const companyObj =
-      COMPANY_BRANCH_OPTIONS.find((c) => c.value === companyCr) ?? COMPANY_BRANCH_OPTIONS[0];
-
     setIsAuthenticating(true);
-    window.setTimeout(() => {
-      setUserRole(persona.role);
-      if (syncThemeOnLogin) {
-        setThemeMode('single');
-        setPrimaryColor(swatchHex);
-        setScrollbarColor(swatchHex);
-        setDarkMode(loginDark);
-      }
+    try {
+      const authUser = await verifyOtpChallengeApi(otpSentInfo.challengeToken, code);
+      await routeAuthenticatedUser(authUser);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Invalid or expired verification code.');
+    } finally {
       setIsAuthenticating(false);
-      const targetMenu =
-        overrideMenuId ??
-        (launchSelfServiceCheckIn ? 'att-biometric' : persona.defaultMenu);
-
-      toast.success(
-        isAr ? `مرحباً بعودتك، ${persona.displayName}` : `Welcome back, ${persona.displayName}!`,
-        `${companyObj.label} • Signed in via ${viaMethod}`
-      );
-
-      onAuthenticated({
-        userId: userId.trim() || persona.userId,
-        displayName: persona.displayName,
-        roleTitle: persona.roleTitle,
-        role: persona.role,
-        companyCr: companyObj.value,
-        companyLabel: companyObj.label,
-        targetMenuId: targetMenu,
-        loginConcept: concept,
-        accentHex: swatchHex,
-      });
-    }, 680);
+    }
   };
 
-  const handlePasswordSubmit = (e?: React.FormEvent, targetMenuId?: string) => {
-    e?.preventDefault();
-    if (!userId.trim()) {
-      setFormError(isAr ? 'يرجى إدخال اسم المستخدم أو البريد الإلكتروني.' : 'Please enter your User ID or corporate email.');
-      return;
-    }
-    if (!password || password.length < 4) {
-      setFormError(isAr ? 'يرجى إدخال كلمة المرور.' : 'Please enter a valid password.');
-      return;
-    }
-    if (!companyCr) {
-      setFormError(isAr ? 'يرجى اختيار الشركة والفرع.' : 'Please select a Company CR & Branch.');
-      return;
-    }
-    if (!verifyStoredUserPassword(userId.trim(), password)) {
-      setFormError(
-        isAr
-          ? 'كلمة المرور غير صحيحة. انقر على نسيت كلمة المرور لإعادة التعيين عبر البريد ورمز OTP.'
-          : 'Incorrect password. Click Forgot Password to reset via Email & OTP.'
-      );
-      return;
-    }
-    setFormError('');
-    completeSignIn(targetMenuId, 'Credentials');
-  };
-
-  const handleVerifyOtpSubmit = () => {
-    const entered = otpDigits.join('');
-    if (entered.length < 6) {
-      setFormError(isAr ? 'يرجى إدخال رمز التحقق المكون من 6 أرقام.' : 'Please enter all 6 digits of the verification code.');
-      return;
-    }
-    setFormError('');
-    completeSignIn(undefined, 'One-Time Code (OTP)');
-  };
-
-  /* ---------------- Shared Sub-Renders ---------------- */
-  const renderPersonaQuickBar = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontSize: '0.815rem', fontWeight: 700, color: 'var(--ug-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-          {isAr ? 'تجربة سريعة للأدوار:' : 'Quick Interactive Persona Fill:'}
-        </span>
-        <Badge variant="primary">
-          {DEMO_PERSONAS.find((p) => p.id === selectedPersonaId)?.role ?? 'SuperAdmin'}
-        </Badge>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {DEMO_PERSONAS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`ug-login-role-chip ${selectedPersonaId === p.id ? 'active' : ''}`}
-            onClick={() => applyPersona(p)}
-          >
-            <UserCheck size={13} />
-            {isAr ? p.labelAr : p.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-
-  const renderOtpInteractiveBlock = () => (
-    <div className="ug-login-fade-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <TextInput
-        label={isAr ? 'الرقم الوظيفي أو البريد الإلكتروني' : 'Employee Number or Email'}
-        required
-        icon={<User size={16} />}
-        value={userId}
-        onChange={(e) => setUserId(e.target.value)}
-        placeholder="e.g. EMP-1012"
-        helpText="Your PROMPT HRMS Employee ID or registered corporate email."
+  // Render Post-Sign-In Branch Selection Screen when user has 2+ allocated branches (CR 5.1)
+  if (pendingBranchUser) {
+    return (
+      <BranchSelectionScreen
+        user={pendingBranchUser}
+        openAttendanceImmediately={openAttendanceCheckIn}
+        brandHex={signInBrandHex}
+        onBranchConfirmed={(branch, remember) =>
+          finalizeSessionWithBranch(pendingBranchUser, branch, remember)
+        }
+        onCancelSignOut={() => setPendingBranchUser(null)}
       />
+    );
+  }
 
-      <TextInput
-        label={isAr ? 'رقم الجوال المسجل (+973)' : 'Registered Mobile (+973)'}
-        icon={<Smartphone size={16} />}
-        value={mobileNo}
-        onChange={(e) => setMobileNo(e.target.value)}
-        placeholder="3944 0100"
-      />
+  // Scoped tokens: Sign-In ALWAYS uses #9E007E -> #C84AA5 (CR 1.1 & 2.7)
+  const heroBgGradient = `linear-gradient(135deg, ${signInBrandHex} 0%, ${signInGradEndHex} 100%)`;
+  const scopedVars: React.CSSProperties = {
+    ['--ug-primary' as string]: signInBrandHex,
+    ['--ug-primary-hover' as string]: darkenHex(signInBrandHex, 0.14),
+    ['--ug-primary-soft' as string]: hexToRgba(signInBrandHex, 0.11),
+    ['--ug-active-bg' as string]: signInBrandHex,
+  };
 
-      {!otpSent ? (
-        <Button
-          type="button"
-          size="lg"
-          icon={<Smartphone size={17} />}
-          onClick={handleSendOtp}
-          style={{ width: '100%' }}
-        >
-          {isAr ? 'إرسال رمز التحقق لمرة واحدة' : 'Send One-Time Verification Code'}
-        </Button>
-      ) : (
-        <div
-          className="ug-login-fade-panel"
-          style={{
-            padding: 14,
-            borderRadius: 12,
-            background: 'var(--ug-surface-alt)',
-            border: '1px solid var(--ug-border)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-            <span style={{ fontSize: '0.889rem', fontWeight: 700 }}>
-              {isAr ? 'أدخل الرمز المكون من 6 أرقام' : 'Enter 6-Digit Verification Code'}
-            </span>
-            <button
-              type="button"
-              onClick={fillDemoOtp}
-              style={{
-                border: 'none',
-                background: 'var(--ug-primary-soft)',
-                color: 'var(--ug-primary)',
-                padding: '3px 9px',
-                borderRadius: 999,
-                fontSize: '0.778rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              {isAr ? `تعبئة تلقائية (${DEMO_OTP})` : `Auto-Fill Demo (${DEMO_OTP})`}
-            </button>
-          </div>
+  const formatCountdown = (sec: number) => {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  };
 
-          <div className="ug-login-otp-row">
-            {otpDigits.map((digit, idx) => (
-              <input
-                key={idx}
-                ref={(el) => {
-                  otpRefs.current[idx] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={digit}
-                aria-label={`OTP digit ${idx + 1}`}
-                className="ug-login-otp-input"
-                onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
-                onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-              />
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.815rem', color: 'var(--ug-muted)' }}>
-            <span>
-              {otpCountdown > 0
-                ? isAr
-                  ? `إعادة الإرسال خلال ${otpCountdown} ثانية`
-                  : `Resend code in 00:${String(otpCountdown).padStart(2, '0')}`
-                : isAr
-                ? 'لم يصلك الرمز؟'
-                : 'Did not receive the SMS?'}
-            </span>
-            <button
-              type="button"
-              disabled={otpCountdown > 0}
-              onClick={handleSendOtp}
-              style={{
-                border: 'none',
-                background: 'none',
-                color: otpCountdown > 0 ? 'var(--ug-muted)' : 'var(--ug-primary)',
-                fontWeight: 700,
-                cursor: otpCountdown > 0 ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {isAr ? 'إعادة إرسال الرمز' : 'Resend Code'}
-            </button>
-          </div>
-
-          <Button
-            type="button"
-            size="lg"
-            icon={<CheckCircle2 size={17} />}
-            onClick={handleVerifyOtpSubmit}
-            style={{ width: '100%' }}
-          >
-            {isAr ? 'تأكيد الرمز والدخول' : 'Verify & Sign In'}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-
-  const formattedClock = `${formatDate(liveNow)} (${timeZone})`;
-  const formattedTime = formatTime(liveNow, true);
+  const isCompactMobileOtpStep = authTab === 'otp' && otpStep > 1;
 
   return (
-    <div className={`ug-login-scope ${loginDark ? 'is-dark' : ''}`} style={scopedThemeVars}>
+    <div className="ug-login-scope" style={scopedVars}>
       {isAuthenticating && (
         <UniGlobalLoader
           overlay
           brand="prompt"
           size="lg"
-          label={isAr ? 'جاري التحقق وتجهيز مساحة العمل...' : 'Authenticating & preparing your PROMPT HRMS workspace...'}
+          label={isAr ? 'جاري التحقق من بيانات الدخول...' : `Signing in to ${productName}...`}
         />
       )}
 
-      {/* ====================================================================
-          TOP INTERACTIVE CONCEPT SWITCHER & PROMPT PALETTE BAR
-          ==================================================================== */}
-      <div className="ug-login-switcher-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Badge variant="primary">
-            <Sparkles size={12} />
-            {isAr ? 'شاشات الدخول التفاعلية' : 'PROMPT Login Showcase'}
-          </Badge>
-
-          <div className="ug-login-concept-pills" role="tablist" aria-label="Login screen design styles">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={concept === 'studio'}
-              className={`ug-login-concept-pill ${concept === 'studio' ? 'active' : ''}`}
-              onClick={() => handleSelectConcept('studio')}
-            >
-              <Layers size={14} />
-              {isAr ? '1. ستوديو (Studio Split)' : '1. Studio Split'}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={concept === 'horizon'}
-              className={`ug-login-concept-pill ${concept === 'horizon' ? 'active' : ''}`}
-              onClick={() => handleSelectConcept('horizon')}
-            >
-              <Building2 size={14} />
-              {isAr ? '2. هورايزن (Horizon Portal)' : '2. Horizon Portal'}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={concept === 'nocturne'}
-              className={`ug-login-concept-pill ${concept === 'nocturne' ? 'active' : ''}`}
-              onClick={() => handleSelectConcept('nocturne')}
-            >
-              <Fingerprint size={14} />
-              {isAr ? '3. نوكتورن بلس (Nocturne & Pulse)' : '3. Nocturne & Pulse'}
-            </button>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {/* 16-Color PROMPT Theme Swatch Picker */}
-          <div ref={paletteRef} style={{ position: 'relative' }}>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={
-                <span
-                  style={{
-                    width: 13,
-                    height: 13,
-                    borderRadius: '50%',
-                    background: swatchHex,
-                    display: 'inline-block',
-                    boxShadow: '0 0 0 2px rgba(255,255,255,0.8)',
-                  }}
-                />
-              }
-              onClick={() => setPaletteOpen((o) => !o)}
-            >
-              <Palette size={14} />
-              <span>{activeSwatchName}</span>
-            </Button>
-
-            {paletteOpen && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  insetInlineEnd: 0,
-                  width: 312,
-                  background: 'var(--ug-surface)',
-                  border: '1px solid var(--ug-border-strong)',
-                  borderRadius: 16,
-                  padding: 16,
-                  boxShadow: '0 24px 48px rgba(0, 0, 0, 0.26)',
-                  zIndex: 90,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: '0.963rem' }}>
-                    {isAr ? 'ألوان برومبت (16 لون)' : 'PROMPT 16 Brand Swatches'}
-                  </strong>
-                  <Badge variant="primary">{swatchHex}</Badge>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 7 }}>
-                  {PROMPT_PALETTES.map((sw) => {
-                    const selected = sw.hex.toLowerCase() === swatchHex.toLowerCase();
-                    return (
-                      <Tooltip key={sw.name} content={sw.name}>
-                        <button
-                          type="button"
-                          aria-label={sw.name}
-                          onClick={() => handleSelectSwatch(sw.hex)}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: '50%',
-                            border: 'none',
-                            background: sw.hex,
-                            cursor: 'pointer',
-                            boxShadow: selected
-                              ? `0 0 0 2px var(--ug-surface), 0 0 0 4px ${sw.hex}`
-                              : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
-                            transform: selected ? 'scale(1.08)' : 'scale(1)',
-                            transition: 'transform 0.15s ease',
-                          }}
-                        />
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-
-                <div style={{ borderTop: '1px solid var(--ug-border)', paddingTop: 10 }}>
-                  <SwitchToggle
-                    checked={syncThemeOnLogin}
-                    onChange={setSyncThemeOnLogin}
-                    label={isAr ? 'تطبيق اللون على النظام بعد الدخول' : 'Carry color into HRMS on Sign-In'}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Font Comfort A- / A / A+ */}
-          <div
-            className="ug-hide-mobile"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              border: '1px solid var(--ug-border-strong)',
-              borderRadius: 8,
-              background: 'var(--ug-surface)',
-              overflow: 'hidden',
-            }}
-          >
-            <button
-              type="button"
-              className="ug-btn ug-btn-ghost ug-btn-sm"
-              style={{ borderRadius: 0, padding: '4px 8px' }}
-              onClick={() => setFontSizePx(Math.max(10, Number((fontSizePx - 1).toFixed(1))))}
-            >
-              A-
-            </button>
-            <button
-              type="button"
-              className="ug-btn ug-btn-ghost ug-btn-sm"
-              style={{
-                borderRadius: 0,
-                padding: '4px 7px',
-                borderInline: '1px solid var(--ug-border)',
-                color: 'var(--ug-primary)',
-                fontWeight: 700,
-              }}
-              onClick={() => setFontSizePx(13.5)}
-            >
-              A
-            </button>
-            <button
-              type="button"
-              className="ug-btn ug-btn-ghost ug-btn-sm"
-              style={{ borderRadius: 0, padding: '4px 8px' }}
-              onClick={() => setFontSizePx(Math.min(20, Number((fontSizePx + 1).toFixed(1))))}
-            >
-              A+
-            </button>
-          </div>
-
-                  {/* Light / Dark Mode */}
-          <Tooltip
-            content={loginDark ? 'Switch Login to Light Mode' : 'Switch Login to Dark Mode'}
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={loginDark ? <Sun size={14} style={{ color: '#F59E0B' }} /> : <Moon size={14} />}
-              onClick={handleToggleLoginDark}
-              aria-label="Toggle Light or Dark mode"
-            />
-          </Tooltip>
-
-          {/* Language EN / AR */}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon={<Globe size={14} />}
-            onClick={() => setLanguage(isAr ? 'en' : 'ar')}
-          >
-            {isAr ? 'English' : 'عربي'}
-          </Button>
-
-          <HelpPopup
-            title="PROMPT HRMS — Sign-In & Security Guide"
-            summary="Explore 3 interactive client-branded Login Screen concepts built exclusively with the approved @controls library and official Prompt Solutions branding."
-            steps={[
-              'Switch between 1. Studio Split, 2. Horizon Portal, and 3. Nocturne & Pulse at the top bar.',
-              'Click any Quick Persona chip (SuperAdmin, HR Manager, Payroll Lead, Employee ESS) to auto-fill credentials.',
-              'Try Password Sign-In, 6-Digit One-Time Code (OTP), or PROMPT ERP Single Sign-On.',
-              'Click the Maroon palette button to test all 16 PROMPT Settings brand colors in Light or Dark mode.',
-            ]}
-            manualSection="Section 1.1 — Authentication, Multi-CR & ERP SSO"
-          />
-
-          {isPreviewInsideApp && onReturnToApp && (
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              icon={<LayoutDashboard size={14} />}
-              onClick={onReturnToApp}
-            >
-              {isAr ? 'العودة للنظام' : 'Back to Workspace'}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* ====================================================================
-          SCREEN 1: STUDIO SPLIT (Inspired by Client A1_Studio_Login.html)
-          Bold Maroon (#A1077E) Split Hero + Interactive Module Spotlight + @controls Tabs
-          ==================================================================== */}
-      {concept === 'studio' && (
-        <div className="ug-login-studio-grid ug-login-fade-panel">
-          {/* Left Maroon Brand Hero */}
-          <section className="ug-login-studio-hero" style={{ background: heroBgGradient }}>
-            {/* Decorative Concentric Orbital Circles from Client Reference */}
-            <div
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                width: 540,
-                height: 540,
-                borderRadius: '50%',
-                border: '1px solid rgba(255, 255, 255, 0.24)',
-                insetInlineEnd: -170,
-                top: -150,
-                pointerEvents: 'none',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                width: 360,
-                height: 360,
-                borderRadius: '50%',
-                border: '1px solid rgba(255, 255, 255, 0.22)',
-                insetInlineEnd: -80,
-                top: -60,
-                pointerEvents: 'none',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                width: 310,
-                height: 310,
-                borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.08)',
-                insetInlineStart: -110,
-                bottom: -110,
-                pointerEvents: 'none',
-              }}
-            />
-
-            {/* Official Prompt White Logo */}
-            <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <PromptLogo variant="white" height={50} badgeText="HRMS" />
-              <span
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: 999,
-                  background: 'rgba(255, 255, 255, 0.14)',
-                  border: '1px solid rgba(255, 255, 255, 0.28)',
-                  fontSize: '0.815rem',
-                  fontWeight: 600,
-                }}
-              >
-                UG Suite • v2.0
-              </span>
-            </div>
-
-            {/* Hero Copy + Interactive Module Chips */}
-            <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 580 }}>
-              <span style={{ fontSize: '0.852rem', fontWeight: 800, letterSpacing: '2px', opacity: 0.88 }}>
-                {isAr ? 'برومبت لإدارة الموارد البشرية' : 'PROMPT HRMS • ENTERPRISE PEOPLE SUITE'}
-              </span>
-              <h1 style={{ margin: 0, fontSize: '2.85rem', lineHeight: 1.08, fontWeight: 800, letterSpacing: '-0.8px' }}>
-                {isAr
-                  ? 'الموظفون والرواتب والحضور – في مكان واحد.'
-                  : 'People, pay and attendance – in one place.'}
-              </h1>
-              <p style={{ margin: 0, fontSize: '1.08rem', lineHeight: 1.6, opacity: 0.92 }}>
-                {isAr
-                  ? 'سجلات الموظفين، الحضور، الإجازات، الرواتب والخدمة الذاتية باللغتين العربية والإنجليزية. يعمل بشكل مستقل أو متكامل مع نظام PROMPT ERP.'
-                  : 'Employee records, attendance, leave, payroll and self-service, in English and Arabic. Runs standalone or seamlessly inside PROMPT ERP.'}
-              </p>
-
-              {/* Clickable Module Pills */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {HR_MODULES.map((mod) => (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    className={`ug-login-hero-chip ${activeSpotlightId === mod.id ? 'active' : ''}`}
-                    onClick={() => setActiveSpotlightId(mod.id)}
-                  >
-                    {mod.icon}
-                    {isAr ? mod.titleAr : mod.title}
-                  </button>
-                ))}
-              </div>
-
-              {/* Live Interactive Feature Spotlight Glass Card */}
-              <div
-                key={activeSpotlight.id}
-                className="ug-login-fade-panel"
-                style={{
-                  marginTop: 4,
-                  padding: '16px 20px',
-                  borderRadius: 16,
-                  background: 'rgba(255, 255, 255, 0.13)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(255, 255, 255, 0.28)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 16,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: '1 1 260px' }}>
-                  <div
-                    style={{
-                      width: 42,
-                      height: 42,
-                      borderRadius: 12,
-                      background: 'rgba(255, 255, 255, 0.2)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {activeSpotlight.icon}
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: '1.037rem' }}>
-                        {isAr ? activeSpotlight.titleAr : activeSpotlight.title}
-                      </strong>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: 'rgba(255, 255, 255, 0.22)',
-                        }}
-                      >
-                        {activeSpotlight.metric}
-                      </span>
-                    </div>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.889rem', opacity: 0.92, lineHeight: 1.45 }}>
-                      {isAr ? activeSpotlight.summaryAr : activeSpotlight.summary}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handlePasswordSubmit(undefined, activeSpotlight.menuId)}
-                  style={{
-                    border: '1px solid rgba(255,255,255,0.55)',
-                    background: 'rgba(255,255,255,0.16)',
-                    color: '#ffffff',
-                    padding: '8px 14px',
-                    borderRadius: 10,
-                    fontWeight: 700,
-                    fontSize: '0.852rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  {isAr ? 'دخول مباشر' : 'Open Module'}
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-
-            {/* Hero Footer */}
-            <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, fontSize: '0.852rem', opacity: 0.9 }}>
-              <span>
-                © 2026 Prompt Solutions · UniGlobal Consultancy W.L.L. ·{' '}
-                <strong>{isAr ? 'تطوير SaNDS Lab Middle East W.L.L.' : 'Engineered by SaNDS Lab Middle East W.L.L.'}</strong>
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <ShieldCheck size={15} />
-                TLS 1.3 Encrypted · SQL Server 2022 Audit Ready
-              </span>
-            </div>
-          </section>
-
-          {/* Right Interactive Sign-In Studio */}
-          <section className="ug-login-studio-form-pane">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Badge variant="info">
-                <Clock size={12} />
-                {formattedTime}
-              </Badge>
-              <span style={{ fontSize: '0.852rem', color: 'var(--ug-muted)' }}>
-                {isAr ? 'اختر طريقة تسجيل الدخول' : 'Standalone or Integrated ERP Sign-In'}
-              </span>
-            </div>
-
-            <div style={{ width: '100%', maxWidth: 430, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div>
-                <h2 style={{ margin: 0, fontSize: '1.95rem', fontWeight: 800, color: 'var(--ug-text)' }}>
-                  {isAr ? 'مرحباً بعودتك' : 'Welcome back'}
-                </h2>
-                <p style={{ margin: '4px 0 0', fontSize: '0.98rem', color: 'var(--ug-muted)' }}>
-                  {isAr ? 'سجّل الدخول للمتابعة إلى نظام PROMPT HRMS.' : 'Sign in to continue to PROMPT HRMS.'}
-                </p>
-              </div>
-
-              {renderPersonaQuickBar()}
-
-              {formError && (
-                <Alert variant="danger" title={isAr ? 'تنبيه الدخول' : 'Sign-In Validation'} onClose={() => setFormError('')}>
-                  {formError}
-                </Alert>
-              )}
-
-              <Tabs
-                items={[
-                  {
-                    id: 'pwd',
-                    label: isAr ? 'كلمة المرور' : 'Password Sign-In',
-                    content: (
-                      <form onSubmit={handlePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                        <TextInput
-                          label={isAr ? 'اسم المستخدم أو البريد الإلكتروني' : 'User ID or Email'}
-                          required
-                          icon={<User size={16} />}
-                          value={userId}
-                          onChange={(e) => setUserId(e.target.value)}
-                          placeholder="e.g. ADMIN-01 or name@uniglobal.bh"
-                          helpText="Enter your Employee Code, User ID, or corporate email address."
-                        />
-
-                        <div>
-                          <TextInput
-                            label={isAr ? 'كلمة المرور' : 'Password'}
-                            type="password"
-                            required
-                            icon={<Lock size={16} />}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            onKeyUp={checkCapsLock}
-                            placeholder="Enter your password"
-                          />
-                          {capsLockOn && (
-                            <div style={{ marginTop: 4 }}>
-                              <Badge variant="warning">Caps Lock is ON</Badge>
-                            </div>
-                          )}
-                        </div>
-
-                        <SelectControl
-                          label={isAr ? 'الشركة والفرع (السجل التجاري)' : 'Company CR & Branch'}
-                          required
-                          options={COMPANY_BRANCH_OPTIONS}
-                          value={companyCr}
-                          onChange={(v) => setCompanyCr(v as string)}
-                          clearable={false}
-                          helpText="Choose the Commercial Registration (CR) & branch for this session."
-                        />
-
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                          <Checkbox
-                            label={isAr ? 'تذكرني على هذا الجهاز' : 'Remember me'}
-                            checked={rememberMe}
-                            onChange={setRememberMe}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setForgotOpen(true);
-                            }}
-                            style={{
-                              border: 'none',
-                              background: 'none',
-                              color: 'var(--ug-primary)',
-                              fontWeight: 700,
-                              fontSize: '0.889rem',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
-                          </button>
-                        </div>
-
-                        <Button type="submit" size="lg" icon={<ArrowRight size={17} />} style={{ width: '100%' }}>
-                          {isAr ? 'تسجيل الدخول إلى النظام' : 'Sign in to PROMPT HRMS'}
-                        </Button>
-                      </form>
-                    ),
-                  },
-                  {
-                    id: 'otp',
-                    label: isAr ? 'رمز التحقق (OTP)' : 'One-Time Code',
-                    content: renderOtpInteractiveBlock(),
-                  },
-                ]}
-              />
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--ug-muted)', fontSize: '0.852rem' }}>
-                <span style={{ flex: 1, height: 1, background: 'var(--ug-border)' }} />
-                {isAr ? 'أو عبر الربط الموحد' : 'or enterprise SSO'}
-                <span style={{ flex: 1, height: 1, background: 'var(--ug-border)' }} />
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                icon={<KeyRound size={16} style={{ color: 'var(--ug-primary)' }} />}
-                onClick={() => setErpModalOpen(true)}
-                style={{ width: '100%' }}
-              >
-                {isAr ? 'المتابعة بحساب PROMPT ERP' : 'Sign in with your PROMPT ERP account'}
-              </Button>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, fontSize: '0.815rem', color: 'var(--ug-muted)' }}>
-              <span>
-                {isAr ? 'تطوير ' : 'Engineered by '}
-                <strong style={{ color: 'var(--ug-text)' }}>SaNDS Lab Middle East W.L.L.</strong>
-              </span>
-              <span>Privacy · SLA Terms · Audit Policy</span>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* ====================================================================
-          SCREEN 2: HORIZON PORTAL (Inspired by Client B1_Horizon_Login.html)
-          Clean Dot-Grid + 2-Step Company/Workspace Wizard + Interactive Module Launcher
-          ==================================================================== */}
-      {concept === 'horizon' && (
-        <div className="ug-login-horizon-dots ug-login-fade-panel">
-          {/* Horizon Brand Header */}
-          <header
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 16,
-              padding: '16px 36px',
-              background: 'var(--ug-surface)',
-              borderBottom: '1px solid var(--ug-border)',
-              flexWrap: 'wrap',
-            }}
-          >
-            <PromptLogo variant={loginDark ? 'invert' : 'color'} height={42} badgeText="HRMS" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <Badge variant="success">
-                <CheckCircle2 size={12} />
-                {isAr ? 'متصل بقاعدة البيانات' : 'PROMPT Cloud & ERP Bridge Online'}
-              </Badge>
-              <span style={{ fontSize: '0.852rem', color: 'var(--ug-muted)' }}>{formattedClock}</span>
-            </div>
-          </header>
-
-          {/* Centered Elevated Horizon Card + Module Launcher */}
-          <main
-            style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 28,
-              padding: '36px 20px',
-            }}
-          >
-            <div
-              style={{
-                width: '100%',
-                maxWidth: 490,
-                background: 'var(--ug-surface)',
-                border: '1px solid var(--ug-border)',
-                borderTop: `4px solid ${swatchHex}`,
-                borderRadius: 18,
-                padding: '30px 34px',
-                boxShadow: '0 24px 48px -20px rgba(15, 23, 42, 0.18)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 18,
-              }}
-            >
-              {/* Card Emblem & Step Switcher */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 8 }}>
-                <div
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 14,
-                    background: 'var(--ug-primary-soft)',
-                    color: 'var(--ug-primary)',
-                    display: 'grid',
-                    placeItems: 'center',
-                  }}
-                >
-                  <Lock size={24} />
-                </div>
-                <h1 style={{ margin: '4px 0 0', fontSize: '1.7rem', fontWeight: 800 }}>
-                  {isAr ? 'تسجيل الدخول إلى PROMPT HRMS' : 'Sign in to PROMPT HRMS'}
-                </h1>
-                <p style={{ margin: 0, fontSize: '0.926rem', color: 'var(--ug-muted)' }}>
-                  {isAr
-                    ? 'الخطوة 1: بيانات الحساب · الخطوة 2: اختيار الشركة ونمط التشغيل'
-                    : 'Use your HRMS credentials and select your active Company CR.'}
-                </p>
-
-                {/* Interactive 2-Step Pill */}
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    gap: 6,
-                    padding: 4,
-                    borderRadius: 999,
-                    background: 'var(--ug-surface-alt)',
-                    border: '1px solid var(--ug-border)',
-                    marginTop: 4,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setHorizonStep(1)}
-                    className={`ug-login-concept-pill ${horizonStep === 1 ? 'active' : ''}`}
-                    style={{ padding: '4px 12px', fontSize: '0.815rem' }}
-                  >
-                    {isAr ? '1. بيانات الدخول' : '1. Account Credentials'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHorizonStep(2)}
-                    className={`ug-login-concept-pill ${horizonStep === 2 ? 'active' : ''}`}
-                    style={{ padding: '4px 12px', fontSize: '0.815rem' }}
-                  >
-                    {isAr ? '2. الشركة والفرع' : '2. Company & ERP Mode'}
-                  </button>
-                </div>
-              </div>
-
-              {renderPersonaQuickBar()}
-
-              {formError && (
-                <Alert variant="danger" onClose={() => setFormError('')}>
-                  {formError}
-                </Alert>
-              )}
-
-              {horizonStep === 1 ? (
-                <div className="ug-login-fade-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <TextInput
-                    label={isAr ? 'معرف المستخدم' : 'User ID'}
-                    required
-                    icon={<User size={16} />}
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    placeholder="Enter your HRMS User ID"
-                  />
-
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span className="ug-label">
-                        {isAr ? 'كلمة المرور' : 'Password'} <span className="ug-required">*</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setForgotOpen(true);
-                        }}
-                        style={{
-                          border: 'none',
-                          background: 'none',
-                          color: 'var(--ug-primary)',
-                          fontWeight: 700,
-                          fontSize: '0.815rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
-                      </button>
-                    </div>
-                    <TextInput
-                      type="password"
-                      icon={<Lock size={16} />}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      onKeyUp={checkCapsLock}
-                      placeholder="Enter your password"
-                    />
-                  </div>
-
-                  <SwitchToggle
-                    checked={rememberMe}
-                    onChange={setRememberMe}
-                    label={isAr ? 'إبقاء الجلسة نشطة على هذا الحاسوب' : 'Keep me signed in on this computer'}
-                  />
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="lg"
-                      onClick={() => setHorizonStep(2)}
-                    >
-                      {isAr ? 'اختيار الفرع ←' : 'Choose Branch →'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="lg"
-                      icon={<ArrowRight size={16} />}
-                      onClick={() => handlePasswordSubmit()}
-                    >
-                      {isAr ? 'دخول سريع' : 'Quick Sign In'}
-                    </Button>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="lg"
-                    icon={<KeyRound size={16} style={{ color: 'var(--ug-primary)' }} />}
-                    onClick={() => setErpModalOpen(true)}
-                    style={{ width: '100%' }}
-                  >
-                    {isAr ? 'المتابعة بحساب PROMPT ERP' : 'Continue with PROMPT ERP account'}
-                  </Button>
-                </div>
-              ) : (
-                <div className="ug-login-fade-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <SelectControl
-                    label={isAr ? 'السجل التجاري والفرع' : 'Active Commercial Registration (CR) & Branch'}
-                    required
-                    options={COMPANY_BRANCH_OPTIONS}
-                    value={companyCr}
-                    onChange={(v) => setCompanyCr(v as string)}
-                    clearable={false}
-                  />
-
-                  <RadioGroup
-                    label={isAr ? 'نمط التكامل المحاسبي' : 'Workspace Integration Mode'}
-                    name="horizon-erp-mode"
-                    direction="column"
-                    value={erpMode}
-                    onChange={setErpMode}
-                    options={[
-                      {
-                        value: 'connected',
-                        label: isAr ? 'متصل مع PROMPT ERP (ترحيل القيود ومراكز التكلفة)' : 'Connected to PROMPT ERP',
-                        description: 'Auto-posts payroll runs, EOSB provisions & leave accruals to General Ledger.',
-                      },
-                      {
-                        value: 'standalone',
-                        label: isAr ? 'تشغيل مستقل (Standalone HRMS)' : 'Standalone HRMS Suite',
-                        description: 'Run People, Attendance, Leave & WPS SIF exports independently.',
-                      },
-                    ]}
-                  />
-
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <Button type="button" variant="secondary" size="lg" onClick={() => setHorizonStep(1)}>
-                      {isAr ? 'رجوع' : '← Back'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="lg"
-                      icon={<CheckCircle2 size={17} />}
-                      onClick={() => handlePasswordSubmit()}
-                      style={{ flex: 1 }}
-                    >
-                      {isAr ? 'اعتماد والدخول للنظام' : 'Confirm & Enter Workspace'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              <p style={{ margin: 0, fontSize: '0.815rem', color: 'var(--ug-muted)', textAlign: 'center' }}>
-                {isAr
-                  ? 'تنتهي الجلسة تلقائياً بعد فترة من عدم النشاط لحماية البيانات.'
-                  : 'Your session automatically locks after inactivity for payroll confidentiality.'}
-              </p>
-            </div>
-
-            {/* Interactive Module Launcher Dock from B1_Horizon_Login */}
-            <section
-              aria-label="Modules in PROMPT HRMS"
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, maxWidth: 820 }}
-            >
-              <span
-                style={{
-                  fontSize: '0.815rem',
-                  fontWeight: 800,
-                  letterSpacing: '1.2px',
-                  color: 'var(--ug-muted)',
-                  textAlign: 'center',
-                }}
-              >
-                {isAr
-                  ? 'جميع وحدات الموارد البشرية · مستقل أو داخل PROMPT ERP'
-                  : 'EVERYTHING HR · STANDALONE OR INSIDE PROMPT ERP (CLICK ANY MODULE TO PREVIEW)'}
-              </span>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
-                {HR_MODULES.map((mod) => (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    className={`ug-login-module-tile ${activeSpotlightId === mod.id ? 'active' : ''}`}
-                    onClick={() => setActiveSpotlightId(mod.id)}
-                  >
-                    <span className="ug-login-module-tile-icon">{mod.icon}</span>
-                    <span>{isAr ? mod.titleAr : mod.title}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Selected Module Preview Strip */}
-              <div
-                style={{
-                  width: '100%',
-                  background: 'var(--ug-surface)',
-                  border: '1px solid var(--ug-border)',
-                  borderRadius: 12,
-                  padding: '10px 16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                  boxShadow: 'var(--ug-shadow-sm)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Badge variant="primary">{activeSpotlight.metric}</Badge>
-                  <span style={{ fontSize: '0.889rem', color: 'var(--ug-text-secondary)' }}>
-                    {isAr ? activeSpotlight.summaryAr : activeSpotlight.summary}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  icon={<ArrowRight size={14} />}
-                  onClick={() => handlePasswordSubmit(undefined, activeSpotlight.menuId)}
-                >
-                  {isAr ? `الدخول إلى ${activeSpotlight.titleAr}` : `Sign in to ${activeSpotlight.title}`}
-                </Button>
-              </div>
-            </section>
-          </main>
-
-          <footer
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: 18,
-              padding: '14px 20px',
-              fontSize: '0.815rem',
-              color: 'var(--ug-muted)',
-              borderTop: '1px solid var(--ug-border)',
-              background: 'var(--ug-surface)',
-              flexWrap: 'wrap',
-            }}
-          >
-            <span>© 2026 Prompt Solutions</span>
-            <span>UniGlobal Consultancy • UG Suite v2.0</span>
-            <span>
-              {isAr ? 'تطوير ' : 'Engineered by '}
-              <strong style={{ color: 'var(--ug-text)' }}>SaNDS Lab Middle East W.L.L.</strong>
-            </span>
-            <span>Privacy &amp; Data Protection</span>
-          </footer>
-        </div>
-      )}
-
-      {/* ====================================================================
-          SCREEN 3: NOCTURNE & PULSE COCKPIT (Fusion of C1_Nocturne + D1_Pulse)
-          Executive Architectural Grid + Live Clock + Self-Service / OTP Floating Card
-          ==================================================================== */}
-      {concept === 'nocturne' && (
-        <div
-          className="ug-login-nocturne-wrap ug-login-fade-panel"
-          style={{ backgroundColor: loginDark ? '#0B0F14' : '#FFFFFF' }}
-        >
-          {/* Ambient Brand Glow Orb */}
+      <div className="ug-login-studio-grid">
+        {/* ==================================================================
+            LEFT PANEL (Desktop Split Hero + Compact Mobile First-Screen Header)
+            Lighter gradient #9E007E -> #C84AA5 (Client CR 1.1 – 1.4, 6.1, 6.2)
+            ================================================================== */}
+        <aside className="ug-login-studio-hero" style={{ background: heroBgGradient }}>
+          {/* Decorative Soft Concentric Rings */}
           <div
             aria-hidden="true"
             style={{
               position: 'absolute',
-              width: 520,
-              height: 520,
+              width: 480,
+              height: 480,
               borderRadius: '50%',
-              background: `radial-gradient(circle, ${hexToRgba(swatchHex, loginDark ? 0.28 : 0.1)} 0%, transparent 70%)`,
-              top: -120,
-              insetInlineStart: -80,
+              border: '1px solid rgba(255, 255, 255, 0.18)',
+              insetInlineEnd: -160,
+              top: -150,
+              pointerEvents: 'none',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              width: 300,
+              height: 300,
+              borderRadius: '50%',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              insetInlineEnd: -70,
+              top: -60,
               pointerEvents: 'none',
             }}
           />
 
-          {/* Left Executive Workforce Cockpit */}
-          <section
+          {/* Top Logo + Suite Version (Desktop) / Language Pill (Mobile) */}
+          <div
             style={{
               position: 'relative',
-              padding: '44px 54px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: 32,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              <PromptLogo variant={loginDark ? 'invert' : 'color'} height={44} badgeText="HRMS" />
-              <Badge variant="success">
-                <Sparkles size={12} />
-                {isAr ? 'بوابة القيادة والخدمة الذاتية' : 'Executive & ESS Cockpit'}
-              </Badge>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 590 }}>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  fontSize: '0.926rem',
-                  color: 'var(--ug-muted)',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                <Clock size={16} style={{ color: 'var(--ug-primary)' }} />
-                <span>
-                  {formattedClock} · <strong style={{ color: 'var(--ug-text)' }}>{formattedTime}</strong>
-                </span>
-              </div>
-
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: '3.2rem',
-                  lineHeight: 1.05,
-                  fontWeight: 800,
-                  letterSpacing: '-1.3px',
-                }}
-              >
-                {isAr ? (
-                  <>
-                    قوتك العاملة،
-                    <br />
-                    <span style={{ color: 'var(--ug-primary)' }}>برؤية واضحة وفورية.</span>
-                  </>
-                ) : (
-                  <>
-                    Your workforce,
-                    <br />
-                    <span style={{ color: 'var(--ug-primary)' }}>clearly in view.</span>
-                  </>
-                )}
-              </h1>
-
-              {/* 3 Interactive Nocturne Capability Cards */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {[
-                  {
-                    icon: <Clock size={18} />,
-                    title: isAr ? 'الحضور والانصراف في الوقت الفعلي' : 'Attendance in real time',
-                    desc: isAr
-                      ? 'ربط أجهزة البصمة وتسجيل الحضور عبر الجوال في شاشة موحدة.'
-                      : 'Biometric devices and mobile geo-check-in unified in one live cockpit.',
-                    menu: 'att-biometric',
-                  },
-                  {
-                    icon: <ShieldCheck size={18} />,
-                    title: isAr ? 'مسير رواتب برقابة صارمة' : 'Payroll with multi-stage controls',
-                    desc: isAr
-                      ? 'فحص تلقائي للفروقات واعتماد متعدد المستويات قبل الصرف.'
-                      : 'Automated variance checks, salary confidentiality & approval before every run.',
-                    menu: 'pay-run',
-                  },
-                  {
-                    icon: <RefreshCw size={18} />,
-                    title: isAr ? 'مستقل أو متكامل مع PROMPT ERP' : 'Standalone or synced with PROMPT ERP',
-                    desc: isAr
-                      ? 'ترحيل آلي للرواتب والمخصصات إلى الأستاذ العام ومراكز التكلفة.'
-                      : 'Posts payroll journals, EOSB & accruals directly to PROMPT General Ledger.',
-                    menu: 'dashboard',
-                  },
-                ].map((item, i) => (
-                  <div
-                    key={i}
-                    onClick={() => handlePasswordSubmit(undefined, item.menu)}
-                    style={{
-                      display: 'flex',
-                      gap: 14,
-                      alignItems: 'flex-start',
-                      padding: '12px 16px',
-                      borderRadius: 14,
-                      background: 'var(--ug-surface)',
-                      border: '1px solid var(--ug-border)',
-                      cursor: 'pointer',
-                      transition: 'border-color 0.18s ease, transform 0.18s ease',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 10,
-                        background: 'var(--ug-primary-soft)',
-                        color: 'var(--ug-primary)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {item.icon}
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>{item.title}</div>
-                      <div style={{ fontSize: '0.889rem', color: 'var(--ug-muted)', marginTop: 2 }}>
-                        {item.desc}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ fontSize: '0.815rem', color: 'var(--ug-muted)' }}>
-              © 2026 Prompt Solutions · PROMPT HRMS Executive &amp; Pulse Edition ·{' '}
-              {isAr ? 'تطوير ' : 'Engineered by '}
-              <strong style={{ color: 'var(--ug-text)' }}>SaNDS Lab Middle East W.L.L.</strong>
-            </div>
-          </section>
-
-          {/* Right Pulse Floating Rounded Card (Inspired by D1_Pulse_Login + C1_Nocturne) */}
-          <section
-            style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: '32px 28px',
-              borderInlineStart: '1px solid var(--ug-border)',
-              background: loginDark ? 'rgba(18, 24, 32, 0.72)' : 'rgba(248, 250, 252, 0.86)',
-              backdropFilter: 'blur(12px)',
+              justifyContent: 'space-between',
+              gap: 10,
             }}
           >
-            <div
+            <PromptLogo variant="white" height={40} badgeText="HRMS" />
+
+            <span
+              className="ug-login-desktop-only"
               style={{
-                width: '100%',
-                maxWidth: 440,
-                background: 'var(--ug-surface)',
-                border: '1px solid var(--ug-border-strong)',
-                borderRadius: 24,
-                padding: '28px 30px',
-                boxShadow: loginDark
-                  ? '0 28px 60px -20px rgba(0, 0, 0, 0.38)'
-                  : '0 20px 48px -18px rgba(15, 23, 42, 0.14)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 16,
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: 'rgba(255, 255, 255, 0.16)',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
               }}
             >
-              {/* Pulse Friendly Greeting Banner */}
-              <div
+              {getDefaultText('SUITE_VERSION_LABEL', 'UG Suite · v2.0')}
+            </span>
+
+            {/* Mobile compact language switch */}
+            <button
+              type="button"
+              className="ug-login-mobile-only"
+              onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+              style={{
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 11px',
+                borderRadius: 999,
+                border: '1px solid rgba(255, 255, 255, 0.34)',
+                background: 'rgba(255, 255, 255, 0.14)',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Globe size={13} />
+              {isAr ? 'EN' : 'عربي'}
+            </button>
+          </div>
+
+          {/* Mobile Date + TimeZone + Live Time Pill (Matches Mobile Screens 1–4) */}
+          <div
+            className="ug-login-mobile-only"
+            style={{
+              position: 'relative',
+              alignSelf: 'flex-start',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 11px',
+              borderRadius: 999,
+              background: 'rgba(255, 255, 255, 0.16)',
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            <Clock size={12} />
+            <span>
+              {liveClockDisplay.datePart} ({liveClockDisplay.tzPart}) ·{' '}
+              <strong>{liveClockDisplay.timePart}</strong>
+            </span>
+          </div>
+
+          {/* Hero Content: Full on Desktop; Compact 1-line + horizontal chips on Mobile Password tab */}
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              maxWidth: 560,
+            }}
+          >
+            <span
+              className="ug-login-desktop-only"
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                letterSpacing: '1.5px',
+                textTransform: 'uppercase',
+                opacity: 0.92,
+              }}
+            >
+              {getDefaultText('SIGNIN_HERO_EYEBROW', 'PROMPT HRMS · ENTERPRISE PEOPLE SUITE')}
+            </span>
+
+            {!isCompactMobileOtpStep && (
+              <h2
                 style={{
-                  background: heroBgGradient,
-                  color: '#ffffff',
-                  borderRadius: 16,
-                  padding: '16px 18px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
+                  margin: 0,
+                  fontSize: 'clamp(1.18rem, 2.5vw, 2.45rem)',
+                  fontWeight: 800,
+                  lineHeight: 1.15,
+                  letterSpacing: '-0.4px',
                 }}
               >
-                <span style={{ fontSize: '0.75rem', fontWeight: 800, letterSpacing: '1.2px', opacity: 0.88 }}>
-                  {isAr ? 'نبض الموظف · الخدمة الذاتية' : 'HELLO! READY FOR TODAY?'}
-                </span>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800 }}>
-                  {isAr ? 'تسجيل الحضور، الإجازات والرواتب بثوانٍ' : 'Sign in to your HR Cockpit'}
-                </div>
-                <span style={{ fontSize: '0.852rem', opacity: 0.9 }}>
-                  {isAr
-                    ? 'استخدم كلمة المرور أو رمز التحقق السريع للجوال.'
-                    : 'Check in, approve requests, view payslips & run payroll.'}
-                </span>
-              </div>
+                {getDefaultText('SIGNIN_HERO_HEADLINE', 'People, pay and attendance – in one place.')}
+              </h2>
+            )}
 
-              {/* Pill Segmented Auth Mode (from D1_Pulse_Login) */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  background: 'var(--ug-surface-alt)',
-                  padding: 4,
-                  borderRadius: 999,
-                  border: '1px solid var(--ug-border)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNocturneAuthTab('password');
-                    setFormError('');
-                  }}
-                  style={{
-                    minHeight: 38,
-                    border: 'none',
-                    borderRadius: 999,
-                    background: nocturneAuthTab === 'password' ? 'var(--ug-primary)' : 'transparent',
-                    color: nocturneAuthTab === 'password' ? '#ffffff' : 'var(--ug-text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.889rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isAr ? 'كلمة المرور' : 'Password'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNocturneAuthTab('otp');
-                    setFormError('');
-                  }}
-                  style={{
-                    minHeight: 38,
-                    border: 'none',
-                    borderRadius: 999,
-                    background: nocturneAuthTab === 'otp' ? 'var(--ug-primary)' : 'transparent',
-                    color: nocturneAuthTab === 'otp' ? '#ffffff' : 'var(--ug-text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.889rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isAr ? 'رمز لمرة واحدة (OTP)' : 'One-Time Code'}
-                </button>
-              </div>
-
-              {renderPersonaQuickBar()}
-
-              {formError && (
-                <Alert variant="danger" onClose={() => setFormError('')}>
-                  {formError}
-                </Alert>
+            <p
+              className="ug-login-desktop-only"
+              style={{
+                margin: 0,
+                fontSize: '0.98rem',
+                lineHeight: 1.55,
+                opacity: 0.95,
+              }}
+            >
+              {getDefaultText(
+                'SIGNIN_HERO_SUBLINE',
+                'Employee records, attendance, leave, payroll and self-service, in English and Arabic. Runs standalone or seamlessly inside PROMPT ERP.'
               )}
+            </p>
 
-              {nocturneAuthTab === 'password' ? (
-                <form onSubmit={handlePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-                  <TextInput
-                    label={isAr ? 'اسم المستخدم أو البريد' : 'User ID or Email'}
-                    required
-                    icon={<Mail size={16} />}
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    placeholder="name@company.com"
-                  />
+            {/* 5 Module Tabs (Attendance removed per CR 1.3; horizontal scroll on mobile per CR 6.2) */}
+            {authTab === 'password' && (
+              <div className="ug-login-hero-chips-row" role="tablist" aria-label="Product modules">
+                {STUDIO_MODULES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeModuleId === m.id}
+                    className={`ug-login-hero-chip ${activeModuleId === m.id ? 'active' : ''}`}
+                    onClick={() => setActiveModuleId(m.id)}
+                  >
+                    {m.icon}
+                    {isAr ? m.titleAr : m.title}
+                  </button>
+                ))}
+              </div>
+            )}
 
-                  <TextInput
-                    label={isAr ? 'كلمة المرور' : 'Password'}
-                    type="password"
-                    required
-                    icon={<Lock size={16} />}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyUp={checkCapsLock}
-                  />
+            {/* Desktop Module Description Card (Open Module button removed per CR 1.2; Live DB counts per CR 1.4) */}
+            <div
+              className="ug-login-desktop-only"
+              style={{
+                marginTop: 4,
+                padding: '16px 18px',
+                borderRadius: 16,
+                background: 'rgba(255, 255, 255, 0.14)',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
+                backdropFilter: 'blur(8px)',
+                alignItems: 'center',
+                gap: 14,
+              }}
+            >
+              <div
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 12,
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {activeModule.icon}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '1rem' }}>
+                    {isAr ? activeModule.titleAr : activeModule.title}
+                  </strong>
+                  <span
+                    style={{
+                      fontSize: '0.74rem',
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      background: 'rgba(255, 255, 255, 0.22)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {activeModule.getLiveStat(liveSystemCounts, isAr)}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.86rem', opacity: 0.95, marginTop: 4, lineHeight: 1.45 }}>
+                  {isAr ? activeModule.descAr : activeModule.desc}
+                </div>
+              </div>
+            </div>
+          </div>
 
-                  <SelectControl
-                    label={isAr ? 'الشركة والفرع' : 'Company & Branch'}
-                    options={COMPANY_BRANCH_OPTIONS}
-                    value={companyCr}
-                    onChange={(v) => setCompanyCr(v as string)}
-                    clearable={false}
-                  />
+          {/* Desktop Left Panel Footer from dbo.SystemDefaultValues (CR 1.4, 4.1, 4.2) */}
+          <div
+            className="ug-login-desktop-only"
+            style={{
+              position: 'relative',
+              flexDirection: 'column',
+              gap: 6,
+              fontSize: '0.8rem',
+              opacity: 0.94,
+            }}
+          >
+            <div>{formatCopyrightLine()}</div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, opacity: 0.9 }}>
+              <ShieldCheck size={14} />
+              <span>
+                {getDefaultText(
+                  'SECURITY_BADGE_LINE',
+                  'TLS 1.3 Encrypted · SQL Server 2022 Audit Ready'
+                )}
+              </span>
+            </div>
+          </div>
+        </aside>
 
-                  <SwitchToggle
-                    checked={launchSelfServiceCheckIn}
-                    onChange={setLaunchSelfServiceCheckIn}
-                    label={isAr ? 'فتح شاشة البصمة والحضور فور الدخول' : 'Open Attendance Check-In immediately'}
-                  />
+        {/* ==================================================================
+            RIGHT PANEL (Sign-In Form — Exact Field Order CR 2.1 – 2.9 & 3.1 – 3.2)
+            ================================================================== */}
+        <section className="ug-login-studio-form-pane">
+          {/* Desktop Top Row: Date + TimeZone + Live Time (CR 2.1) + Language Switch (CR 2.2 label removed) */}
+          <div
+            className="ug-login-desktop-only"
+            style={{
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '6px 12px',
+                borderRadius: 999,
+                background: hexToRgba(signInBrandHex, 0.08),
+                color: signInBrandHex,
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <Clock size={14} />
+              <span>
+                {liveClockDisplay.datePart} ({liveClockDisplay.tzPart}) · {liveClockDisplay.timePart}
+              </span>
+            </span>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.852rem' }}>
-                    <Checkbox
-                      label={isAr ? 'تذكرني' : 'Remember me'}
-                      checked={rememberMe}
-                      onChange={setRememberMe}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<Globe size={14} />}
+              onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+            >
+              {isAr ? 'English' : 'العربية'}
+            </Button>
+          </div>
+
+          {/* Center Form Container */}
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              margin: '0 auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            {/* Show main heading + Password | One-Time Code tabs on Password or OTP Step 1 */}
+            {(authTab === 'password' || otpStep === 1) && (
+              <>
+                <h1
+                  style={{
+                    margin: 0,
+                    fontSize: 'clamp(1.42rem, 2.2vw, 1.85rem)',
+                    fontWeight: 800,
+                    color: '#1C252E',
+                    letterSpacing: '-0.3px',
+                  }}
+                >
+                  {isAr ? 'تسجيل الدخول إلى حسابك' : 'Sign in to your account'}
+                </h1>
+
+                <div className="ug-login-seg-tabs" role="tablist" aria-label="Sign-in method">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authTab === 'password'}
+                    className={`ug-login-seg-tab ${authTab === 'password' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthTab('password');
+                      setFormError('');
+                    }}
+                  >
+                    {isAr ? 'كلمة المرور' : 'Password'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authTab === 'otp'}
+                    className={`ug-login-seg-tab ${authTab === 'otp' ? 'active' : ''}`}
+                    onClick={() => {
+                      setAuthTab('otp');
+                      setOtpStep(1);
+                      setFormError('');
+                    }}
+                  >
+                    {isAr ? 'رمز لمرة واحدة' : 'One-Time Code'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {formError && <Alert variant="danger">{formError}</Alert>}
+
+            {/* ==============================================================
+                TAB 1: PASSWORD SIGN-IN (Exact Order CR 2.9 & Mobile Screen 1)
+                ============================================================== */}
+            {authTab === 'password' && (
+              <form
+                onSubmit={handlePasswordSignIn}
+                className="ug-login-fade-panel"
+                style={{ display: 'flex', flexDirection: 'column', gap: 13 }}
+              >
+                {/* 4. User ID or Email (required) */}
+                <div className="ug-field">
+                  <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E' }}>
+                    {isAr ? 'اسم المستخدم أو البريد الإلكتروني' : 'User ID or Email'}{' '}
+                    <span style={{ color: 'var(--ug-danger)' }}>*</span>
+                  </label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <User
+                      size={17}
+                      style={{
+                        position: 'absolute',
+                        insetInlineStart: 14,
+                        color: '#919EAB',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                    <input
+                      type="text"
+                      className="ug-input"
+                      style={{ width: '100%', paddingInlineStart: 40 }}
+                      value={userId}
+                      onChange={(e) => setUserId(e.target.value)}
+                      placeholder={isAr ? 'مثال: ADMIN-01 أو EMP-1012' : 'e.g. ADMIN-01 or EMP-1012'}
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* 5. Password (required), with show/hide */}
+                <div className="ug-field">
+                  <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E' }}>
+                    {isAr ? 'كلمة المرور' : 'Password'}{' '}
+                    <span style={{ color: 'var(--ug-danger)' }}>*</span>
+                  </label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <Lock
+                      size={17}
+                      style={{
+                        position: 'absolute',
+                        insetInlineStart: 14,
+                        color: '#919EAB',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      className="ug-input"
+                      style={{ width: '100%', paddingInlineStart: 40, paddingInlineEnd: 42 }}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                      placeholder="••••••••••"
+                      autoComplete="current-password"
+                      required
                     />
                     <button
                       type="button"
-                      onClick={() => {
-                        setForgotOpen(true);
-                      }}
-                      style={{
-                        border: 'none',
-                        background: 'none',
-                        color: 'var(--ug-primary)',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
+                      className="ug-icon-btn"
+                      onClick={() => setShowPassword((s) => !s)}
+                      style={{ position: 'absolute', insetInlineEnd: 6, color: '#637381' }}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
-                      {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
                   </div>
+                  {capsLockOn && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--ug-warning)', fontWeight: 600 }}>
+                      {isAr ? 'تنبيه: مفتاح Caps Lock قيد التشغيل' : 'Caps Lock is ON'}
+                    </span>
+                  )}
+                </div>
 
-                  <Button type="submit" size="lg" icon={<ArrowRight size={17} />} style={{ width: '100%' }}>
-                    {isAr ? 'تسجيل الدخول ←' : 'Sign in →'}
-                  </Button>
-                </form>
-              ) : (
-                renderOtpInteractiveBlock()
-              )}
+                {/* 6. Open Attendance Check-In immediately (Off by default — CR 2.8) */}
+                <div style={{ paddingTop: 2 }}>
+                  <SwitchToggle
+                    checked={openAttendanceCheckIn}
+                    onChange={setOpenAttendanceCheckIn}
+                    label={
+                      isAr
+                        ? 'فتح شاشة تسجيل الحضور فور الدخول'
+                        : 'Open Attendance Check-In immediately'
+                    }
+                  />
+                </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  icon={<Smartphone size={14} />}
-                  onClick={() => {
-                    setNocturneAuthTab('otp');
-                    if (!otpSent) handleSendOtp();
+                {/* 7. Remember me and Forgot password? */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  {isAr ? 'رمز سريع' : 'SMS OTP'}
-                </Button>
+                  <Checkbox
+                    checked={rememberMe}
+                    onChange={setRememberMe}
+                    label={isAr ? 'تذكرني' : 'Remember me'}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForgotOpen(true)}
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      color: signInBrandHex,
+                      fontWeight: 700,
+                      fontSize: '0.88rem',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    {isAr ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                  </button>
+                </div>
+
+                {/* 8. Sign in button */}
                 <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  icon={<KeyRound size={14} />}
-                  onClick={() => setErpModalOpen(true)}
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  style={{ width: '100%', justifyContent: 'center' }}
                 >
-                  {isAr ? 'حساب ERP' : 'PROMPT ERP SSO'}
+                  <span>{isAr ? 'تسجيل الدخول' : 'Sign in'}</span>
+                  {isAr ? <ArrowLeft size={17} /> : <ArrowRight size={17} />}
                 </Button>
-              </div>
+              </form>
+            )}
 
-              <div style={{ textAlign: 'center', fontSize: '0.778rem', color: 'var(--ug-muted)', paddingTop: 2 }}>
-                {isAr ? 'تطوير ' : 'Engineered by '}
-                <strong style={{ color: 'var(--ug-text)' }}>SaNDS Lab Middle East W.L.L.</strong>
+            {/* ==============================================================
+                TAB 2: ONE-TIME CODE (3-Step Server-Masked Flow — CR 3.1 & 3.2)
+                Matches Mobile Screens 2, 3, and 4
+                ============================================================== */}
+            {authTab === 'otp' && (
+              <div className="ug-login-fade-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {/* Step 2 & Step 3 Header Navigation */}
+                {otpStep === 2 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep(1);
+                        setOtpIdentified(null);
+                        setFormError('');
+                      }}
+                      style={{
+                        alignSelf: 'flex-start',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        border: 'none',
+                        background: 'none',
+                        color: '#637381',
+                        fontWeight: 700,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      {isAr ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
+                      <span>{isAr ? 'ليس أنت؟ ابدأ من جديد' : 'Not you? Start again'}</span>
+                    </button>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800, color: '#1C252E' }}>
+                        {isAr ? 'تأكيد بياناتك المسجلة' : 'Verify your details'}
+                      </h2>
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: signInBrandHex,
+                          color: '#FFFFFF',
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          letterSpacing: '0.6px',
+                        }}
+                      >
+                        NEW
+                      </span>
+                    </div>
+                  </>
+                )}
+
+                {otpStep === 3 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpStep(2);
+                        setFormError('');
+                      }}
+                      style={{
+                        alignSelf: 'flex-start',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        border: 'none',
+                        background: 'none',
+                        color: '#637381',
+                        fontWeight: 700,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      {isAr ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
+                      <span>{isAr ? 'رجوع' : 'Back'}</span>
+                    </button>
+
+                    <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 800, color: '#1C252E' }}>
+                      {isAr ? 'أدخل رمز التحقق' : 'Enter verification code'}
+                    </h2>
+                  </>
+                )}
+
+                {/* 3-Segment Step Progress Bar */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  {[1, 2, 3].map((bar) => (
+                    <span
+                      key={bar}
+                      style={{
+                        height: 4,
+                        borderRadius: 999,
+                        background: otpStep >= bar ? signInBrandHex : '#E5E9F0',
+                        transition: 'background 0.2s ease',
+                      }}
+                    />
+                  ))}
+                </div>
+
+                {/* STEP 1 OF 3 · IDENTIFY */}
+                {otpStep === 1 && (
+                  <form
+                    onSubmit={handleOtpIdentifySubmit}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.6px',
+                        color: signInBrandHex,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {isAr ? 'الخطوة 1 من 3 · التعريف' : 'STEP 1 OF 3 · IDENTIFY'}
+                    </div>
+
+                    <div className="ug-field">
+                      <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E' }}>
+                        {isAr ? 'الرقم الوظيفي أو البريد الإلكتروني' : 'Staff ID or Email'}{' '}
+                        <span style={{ color: 'var(--ug-danger)' }}>*</span>
+                      </label>
+                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                        <User
+                          size={17}
+                          style={{
+                            position: 'absolute',
+                            insetInlineStart: 14,
+                            color: '#919EAB',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="ug-input"
+                          style={{ width: '100%', paddingInlineStart: 40 }}
+                          value={otpStaffIdentifier}
+                          onChange={(e) => setOtpStaffIdentifier(e.target.value)}
+                          placeholder={isAr ? 'مثال: EMP-1012' : 'e.g. EMP-1012'}
+                          required
+                        />
+                      </div>
+                      <span style={{ fontSize: '0.82rem', color: '#637381', lineHeight: 1.45, marginTop: 4 }}>
+                        {isAr
+                          ? 'سنقوم بالبحث عن رقم الجوال المسجل في ملفك الوظيفي.'
+                          : 'We will find the mobile number registered on your staff record.'}
+                      </span>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                    >
+                      <span>{isAr ? 'متابعة' : 'Continue'}</span>
+                      {isAr ? <ArrowLeft size={17} /> : <ArrowRight size={17} />}
+                    </Button>
+                  </form>
+                )}
+
+                {/* STEP 2 OF 3 · VERIFY (Server-Masked & Read-Only — CR 3.1) */}
+                {otpStep === 2 && otpIdentified && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.6px',
+                        color: signInBrandHex,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {isAr ? 'الخطوة 2 من 3 · التحقق' : 'STEP 2 OF 3 · VERIFY'}
+                    </div>
+
+                    {/* Masked Staff ID */}
+                    <div className="ug-field">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E', margin: 0 }}>
+                          {isAr ? 'الرقم الوظيفي' : 'Staff ID'}
+                        </label>
+                        <span
+                          style={{
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {isAr ? 'للقراءة فقط' : 'READ-ONLY'}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          minHeight: 48,
+                          padding: '0 14px',
+                          borderRadius: 12,
+                          border: '1px solid #E2E8F0',
+                          background: '#F8FAFC',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          color: '#334155',
+                          fontWeight: 600,
+                          direction: 'ltr',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <IdCard size={17} style={{ color: '#94A3B8' }} />
+                          <span>{otpIdentified.maskedStaffId}</span>
+                        </span>
+                        <Lock size={15} style={{ color: '#94A3B8' }} />
+                      </div>
+                    </div>
+
+                    {/* Masked Registered Mobile (+973 from DB) */}
+                    <div className="ug-field">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E', margin: 0 }}>
+                          {isAr
+                            ? `الجوال المسجل (${otpIdentified.mobileCountryCode})`
+                            : `Registered Mobile (${otpIdentified.mobileCountryCode})`}
+                        </label>
+                        <span
+                          style={{
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {isAr ? 'للقراءة فقط' : 'READ-ONLY'}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          minHeight: 48,
+                          padding: '0 14px',
+                          borderRadius: 12,
+                          border: '1px solid #E2E8F0',
+                          background: '#F8FAFC',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          color: otpIdentified.hasRegisteredMobile ? '#334155' : 'var(--ug-danger)',
+                          fontWeight: 600,
+                          direction: 'ltr',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <Smartphone size={17} style={{ color: '#94A3B8' }} />
+                          <span>{otpIdentified.maskedMobile}</span>
+                        </span>
+                        <Lock size={15} style={{ color: '#94A3B8' }} />
+                      </div>
+                    </div>
+
+                    {/* Masked Registered Email */}
+                    <div className="ug-field">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <label className="ug-label" style={{ fontWeight: 700, color: '#1C252E', margin: 0 }}>
+                          {isAr ? 'البريد الإلكتروني المسجل' : 'Registered Email'}
+                        </label>
+                        <span
+                          style={{
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {isAr ? 'للقراءة فقط' : 'READ-ONLY'}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          minHeight: 48,
+                          padding: '0 14px',
+                          borderRadius: 12,
+                          border: '1px solid #E2E8F0',
+                          background: '#F8FAFC',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          color: '#334155',
+                          fontWeight: 600,
+                          direction: 'ltr',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <Mail size={17} style={{ color: '#94A3B8' }} />
+                          <span>{otpIdentified.maskedEmail}</span>
+                        </span>
+                        <Lock size={15} style={{ color: '#94A3B8' }} />
+                      </div>
+                    </div>
+
+                    {!otpIdentified.hasRegisteredMobile ? (
+                      <Alert variant="danger">
+                        {otpIdentified.missingMobileMessage ||
+                          'No mobile number is registered on your staff record. Please contact HR or use Password sign-in.'}
+                      </Alert>
+                    ) : (
+                      <>
+                        {/* HR Security Notice Box matching Mobile Screen 3 */}
+                        <div
+                          style={{
+                            padding: '12px 14px',
+                            borderRadius: 12,
+                            background: hexToRgba(signInBrandHex, 0.06),
+                            border: `1px solid ${hexToRgba(signInBrandHex, 0.18)}`,
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: 10,
+                            fontSize: '0.82rem',
+                            color: '#334155',
+                            lineHeight: 1.48,
+                          }}
+                        >
+                          <Shield size={17} style={{ color: signInBrandHex, flexShrink: 0, marginTop: 2 }} />
+                          <span>
+                            {isAr
+                              ? 'تأتي هذه البيانات من ملفك الوظيفي ولا يمكن تعديلها هنا. سيتم إرسال الرمز إلى جوالك المسجل فقط. في حال وجود خطأ، يرجى مراجعة الموارد البشرية.'
+                              : 'Details come from your staff record and cannot be changed here. The code will be sent only to your registered mobile. If these details are wrong, contact HR.'}
+                          </span>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="lg"
+                          onClick={handleOtpSendCode}
+                          style={{ width: '100%', justifyContent: 'center' }}
+                        >
+                          {isAr
+                            ? `إرسال الرمز إلى ${otpIdentified.maskedMobile}`
+                            : `Send code to ${otpIdentified.maskedMobile}`}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* STEP 3 OF 3 · CODE (Enter 6-Digit Code — CR 3.1 & 3.2 & Mobile Screen 4) */}
+                {otpStep === 3 && otpSentInfo && (
+                  <form
+                    onSubmit={handleOtpVerifySubmit}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.6px',
+                        color: signInBrandHex,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {isAr ? 'الخطوة 3 من 3 · الرمز' : 'STEP 3 OF 3 · CODE'}
+                    </div>
+
+                    <div style={{ fontSize: '0.92rem', color: '#454F5B' }}>
+                      {isAr ? 'أرسلنا رمزاً مكوناً من 6 أرقام إلى ' : 'We sent a 6-digit code to '}
+                      <strong style={{ color: '#1C252E' }} dir="ltr">
+                        {otpSentInfo.maskedDestination}
+                      </strong>
+                      .
+                    </div>
+
+                    {/* UAT Testing Mode OTP Note: Controlled by OTP_TESTING_DISPLAY_ENABLED in dbo.SystemDefaultValues */}
+                    {otpSentInfo.testingOtpCode && (
+                      <div
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: 8,
+                          background: '#FFFBEB',
+                          border: '1px dashed #F59E0B',
+                          color: '#92400E',
+                          fontSize: '0.78rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <span>
+                          {isAr ? 'وضع الاختبار (UAT فقط):' : 'UAT Testing Mode (DB flag active):'}
+                        </span>
+                        <strong style={{ letterSpacing: '1.5px', fontSize: '0.88rem' }}>
+                          {otpSentInfo.testingOtpCode}
+                        </strong>
+                      </div>
+                    )}
+
+                    <div className="ug-login-otp-row">
+                      {otpDigits.map((digit, idx) => (
+                        <input
+                          key={idx}
+                          ref={(el) => {
+                            otpRefs.current[idx] = el;
+                          }}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          className="ug-login-otp-input"
+                          value={digit}
+                          onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                          onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                          aria-label={`Verification digit ${idx + 1}`}
+                        />
+                      ))}
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: '0.82rem',
+                        color: '#637381',
+                      }}
+                    >
+                      <span>
+                        {otpCountdown > 0
+                          ? isAr
+                            ? `إعادة الإرسال خلال ${formatCountdown(otpCountdown)}`
+                            : `Resend code in ${formatCountdown(otpCountdown)}`
+                          : isAr
+                          ? 'لم يصلك الرمز؟'
+                          : 'Did not receive the code?'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={otpCountdown > 0}
+                        onClick={handleOtpSendCode}
+                        style={{
+                          border: 'none',
+                          background: 'none',
+                          fontWeight: 700,
+                          color: otpCountdown > 0 ? '#CBD5E1' : signInBrandHex,
+                          cursor: otpCountdown > 0 ? 'not-allowed' : 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        {isAr ? 'إعادة إرسال الرمز' : 'Resend code'}
+                      </button>
+                    </div>
+
+                    {/* Open Attendance Check-In immediately on OTP tab too (CR 2.8.3) */}
+                    <SwitchToggle
+                      checked={openAttendanceCheckIn}
+                      onChange={setOpenAttendanceCheckIn}
+                      label={
+                        isAr
+                          ? 'فتح شاشة تسجيل الحضور فور الدخول'
+                          : 'Open Attendance Check-In immediately'
+                      }
+                    />
+
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                    >
+                      {isAr ? 'تحقق وتسجيل الدخول' : 'Verify & Sign in'}
+                    </Button>
+                  </form>
+                )}
               </div>
+            )}
+          </div>
+
+          {/* 9. Footer Text from dbo.SystemDefaultValues (CR 2.9.9, 4.1, 4.2) */}
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              margin: '0 auto',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
+              textAlign: 'center',
+              fontSize: '0.76rem',
+              color: '#637381',
+              lineHeight: 1.45,
+            }}
+          >
+            <div>{formatCopyrightLine()}</div>
+            <div className="ug-login-desktop-only" style={{ fontSize: '0.74rem', color: '#919EAB' }}>
+              {getDefaultText('FOOTER_LINKS_TEXT', 'Privacy · SLA Terms · Audit Policy')}
             </div>
-          </section>
-        </div>
-      )}
+          </div>
+        </section>
+      </div>
 
-      {/* ====================================================================
-          INTERACTIVE MODAL 1: FORGOT / RESET PASSWORD VIA EMAIL + OTP
-          ==================================================================== */}
+      {/* Forgot Password Modal (Server-Backed OTP Password Reset) */}
       <PasswordResetOtpModal
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
         userId={userId.trim() || 'ADMIN-01'}
-        displayName={
-          DEMO_PERSONAS.find((p) => p.userId.toLowerCase() === userId.trim().toLowerCase())?.displayName ??
-          userId.trim() ??
-          'User'
-        }
+        displayName={userId.trim() || 'Staff Member'}
         onPasswordUpdated={(updatedPw) => {
           setPassword(updatedPw);
           setFormError('');
         }}
       />
-
-      {/* ====================================================================
-          INTERACTIVE MODAL 2: PROMPT ERP SINGLE SIGN-ON HANDSHAKE (@controls Modal)
-          ==================================================================== */}
-      <Modal
-        open={erpModalOpen}
-        onClose={() => setErpModalOpen(false)}
-        title={isAr ? 'الدخول الموحد عبر PROMPT ERP' : 'Sign in with PROMPT ERP Account'}
-        size="md"
-        footer={
-          <>
-            <Button variant="secondary" size="sm" onClick={() => setErpModalOpen(false)}>
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button>
-            <Button
-              size="sm"
-              icon={<CheckCircle2 size={15} />}
-              onClick={() => {
-                setErpModalOpen(false);
-                completeSignIn('dashboard', `PROMPT ERP SSO (${erpTenantCode})`);
-              }}
-            >
-              {isAr ? 'تفويض والدخول إلى HRMS' : 'Authorize & Launch HRMS'}
-            </Button>
-          </>
-        }
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: 12, background: 'var(--ug-surface-alt)', border: '1px solid var(--ug-border)' }}>
-            <PromptLogo variant={loginDark ? 'invert' : 'color'} height={36} badgeText="ERP ↔ HRMS" />
-            <Badge variant="success">OAuth 2.0 / OpenID Ready</Badge>
-          </div>
-
-          <Alert variant="info" title={isAr ? 'التكامل المباشر مع الأستاذ العام' : 'Unified PROMPT ERP Session'}>
-            {isAr
-              ? 'سيتم ربط جلستك تلقائياً مع دليل الحسابات ومراكز التكلفة والسجلات التجارية في PROMPT ERP.'
-              : 'Your PROMPT ERP identity will authenticate into HRMS with synchronized Cost Centers, General Ledger mappings, and Commercial Registrations.'}
-          </Alert>
-
-          <SelectControl
-            label={isAr ? 'بيئة PROMPT ERP' : 'PROMPT ERP Environment'}
-            options={[
-              { value: 'PROMPT-BH-PROD', label: 'PROMPT ERP Production — Bahrain Multi-CR', group: 'Live' },
-              { value: 'PROMPT-GCC-UAT', label: 'PROMPT ERP Sandbox / UAT — GCC Consolidated', group: 'Test' },
-            ]}
-            value={erpTenantCode}
-            onChange={(v) => setErpTenantCode(v as string)}
-            clearable={false}
-          />
-
-          <SelectControl
-            label={isAr ? 'الشركة الافتراضية' : 'Target Company CR'}
-            options={COMPANY_BRANCH_OPTIONS}
-            value={companyCr}
-            onChange={(v) => setCompanyCr(v as string)}
-            clearable={false}
-          />
-        </div>
-      </Modal>
     </div>
   );
 };

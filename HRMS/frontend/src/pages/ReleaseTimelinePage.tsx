@@ -52,6 +52,32 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-200',
+    version: '2.0.0',
+    type: 'Major',
+    revision: 1,
+    title: 'Client Prototype Change Requests Completed (All 22 Items 1.1–6.2) & 100% SQL Server DB Architecture',
+    completionDate: '2026-12-02',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Implemented all 22 client change requests from PROMPT_HRMS_Prototype_Change_Requests_SaNDS_Lab.pdf: approved Studio Split-only Sign-In with #9E007E -> #C84AA5 brand gradient, removed Open Module / Attendance tab / Persona Fill / pre-login CR dropdown / SSO / pre-login colour swatches, added Open Attendance Check-In immediately toggle, built 3-step server-masked read-only One-Time Code verification, provisioned SQL Server dbo.SystemDefaultValues + dbo.Companies + dbo.Branches + dbo.BusinessUnits + dbo.AppUsers + dbo.UserBranchAllocations (zero hardcoded text or branches), added post-login allocated Branch Selection, permission-gated dashboard colour customization, removed CR from Profile Menu, persisted per-user Last Visited Page across sign-outs, and delivered first-screen responsive Mobile views (375px / 390x844px).',
+    tags: [
+      '22 Client CRs Completed',
+      'DB Branches & Default Values',
+      'Server-Masked 3-Step OTP',
+      '#9E007E Studio Split & Mobile',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-02',
+        note: 'Completed Checklist 1.1–6.2: SQL Server dbo.SystemDefaultValues, dbo.Companies, dbo.Branches, dbo.AppUsers, dbo.UserBranchAllocations, 3-step masked OTP, post-sign-in Branch Selection, permission-only theme picker, last-visited page restore, and first-screen mobile UI',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
     id: 'rel-181',
     version: '1.8.1',
     type: 'Patch',

@@ -16,7 +16,6 @@ import {
   Clock,
   FileText,
   GitCommitHorizontal,
-  KeyRound,
   LayoutDashboard,
   Layers,
   Settings,
@@ -27,7 +26,15 @@ import {
 import { ApplicationSettingsPage } from './pages/ApplicationSettingsPage';
 import { ControlGalleryPage } from './pages/ControlGalleryPage';
 import { ReleaseTimelinePage } from './pages/ReleaseTimelinePage';
-import { AuthenticatedSession, LoginScreensPage } from './pages/LoginScreensPage';
+import {
+  AuthenticatedSession,
+  BranchSelectionScreen,
+  LoginScreensPage,
+} from './pages/LoginScreensPage';
+import {
+  AllocatedBranchItem,
+  updateUserSessionPreferencesApi,
+} from './services/authConfigApi';
 import {
   clearRecentMenusForUser,
   flushRecentMenusToDb,
@@ -36,11 +43,15 @@ import {
   recordMenuAccessLocal,
 } from './services/recentMenusApi';
 
+/**
+ * Production Navigation Menus:
+ * "Login Screens (3 Styles)" showcase removed per Client CR 6.1 & User confirmation.
+ * Dashboard is the default initial landing module on first sign-in (Client CR 5.4).
+ */
 const INITIAL_MENUS: NavMenuItem[] = [
-  { id: 'login-showcase', label: 'Login Screens (3 Styles)', labelAr: 'شاشات الدخول (3 تصاميم)', icon: <KeyRound size={16} /> },
+  { id: 'dashboard', label: 'Dashboard', labelAr: 'لوحة التحكم', icon: <LayoutDashboard size={16} /> },
   { id: 'ui-kit', label: 'Common Controls', labelAr: 'مكتبة العناصر', icon: <Layers size={16} /> },
   { id: 'releases', label: 'Release Timeline', labelAr: 'سجل الإصدارات', icon: <GitCommitHorizontal size={16} /> },
-  { id: 'dashboard', label: 'Dashboard', labelAr: 'لوحة التحكم', icon: <LayoutDashboard size={16} /> },
   {
     id: 'employees',
     label: 'Employees',
@@ -58,7 +69,7 @@ const INITIAL_MENUS: NavMenuItem[] = [
     labelAr: 'الحضور والإجازات',
     icon: <Clock size={16} />,
     children: [
-      { id: 'att-biometric', label: 'Biometric Punches', labelAr: 'سجل البصمة', icon: <Clock size={14} /> },
+      { id: 'att-biometric', label: 'Attendance Check-In & Biometrics', labelAr: 'تسجيل الحضور والبصمة', icon: <Clock size={14} /> },
       { id: 'att-leave', label: 'Leave Requests', labelAr: 'طلبات الإجازة', icon: <FileText size={14} /> },
     ],
   },
@@ -81,27 +92,18 @@ const MENU_ORDER_KEY = 'uniglobal_hrms_menu_order_v1';
 const ACTIVE_MENU_KEY = 'uniglobal_hrms_active_menu_v1';
 const AUTH_SESSION_KEY = 'prompt_hrms_auth_session_v1';
 const LOCK_STATE_KEY = 'prompt_hrms_session_lock_v1';
-const IDLE_DB_FLUSH_MS = 20000; // 20s idle write-behind flush to SQL Server
+const IDLE_DB_FLUSH_MS = 20000;
 
 interface PersistedLockState {
   reason: 'manual' | 'idle';
   lockedAtIso: string;
 }
 
-function loadLockState(): PersistedLockState | null {
-  try {
-    const raw = sessionStorage.getItem(LOCK_STATE_KEY);
-    return raw ? (JSON.parse(raw) as PersistedLockState) : null;
-  } catch {
-    return null;
-  }
-}
-
 function loadOrderedMenus(): NavMenuItem[] {
   try {
     const raw = localStorage.getItem(MENU_ORDER_KEY);
     if (!raw) return INITIAL_MENUS;
-    const order: string[] = JSON.parse(raw);
+    const order: string[] = JSON.parse(raw).filter((id: string) => id !== 'login-showcase');
     const map = new Map(INITIAL_MENUS.map((m) => [m.id, m]));
     const ordered = order.map((id) => map.get(id)).filter((m): m is NavMenuItem => Boolean(m));
     const missing = INITIAL_MENUS.filter((m) => !order.includes(m.id));
@@ -111,10 +113,31 @@ function loadOrderedMenus(): NavMenuItem[] {
   }
 }
 
+function isValidMenuId(items: NavMenuItem[], candidateId?: string | null): boolean {
+  if (!candidateId || candidateId === 'login-showcase') return false;
+  for (const m of items) {
+    if (m.id === candidateId) return true;
+    if (m.children?.some((c) => c.id === candidateId)) return true;
+  }
+  return false;
+}
+
 function loadSession(): AuthenticatedSession | null {
   try {
     const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
-    return raw ? (JSON.parse(raw) as AuthenticatedSession) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthenticatedSession;
+    if (!parsed?.userId || !parsed?.branchName) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function loadLockState(): PersistedLockState | null {
+  try {
+    const raw = sessionStorage.getItem(LOCK_STATE_KEY);
+    return raw ? (JSON.parse(raw) as PersistedLockState) : null;
   } catch {
     return null;
   }
@@ -139,30 +162,55 @@ function findMenuMeta(
 }
 
 const AppContent: React.FC = () => {
-  const { dbMenuOrder, recentMenusLimit, enableIdleTimeout, idleTimeoutMinutes, language } = useTheme();
+  const {
+    dbMenuOrder,
+    recentMenusLimit,
+    enableIdleTimeout,
+    idleTimeoutMinutes,
+    language,
+    getDefaultText,
+    setUserRole,
+    setThemeMode,
+    setPrimaryColor,
+    setScrollbarColor,
+  } = useTheme();
   const toast = useToast();
   const [authSession, setAuthSession] = useState<AuthenticatedSession | null>(loadSession);
   const [lockState, setLockState] = useState<PersistedLockState | null>(loadLockState);
+  const [isSwitchingBranch, setIsSwitchingBranch] = useState<boolean>(false);
   const lastActivityMsRef = useRef<number>(Date.now());
   const [menus, setMenus] = useState<NavMenuItem[]>(loadOrderedMenus);
   const [activeMenuId, setActiveMenuId] = useState<string>(() => {
     const saved = localStorage.getItem(ACTIVE_MENU_KEY);
-    return saved && saved !== 'login-showcase' ? saved : 'ui-kit';
+    return isValidMenuId(INITIAL_MENUS, saved) ? saved! : 'dashboard';
   });
-  const [previousMenuId, setPreviousMenuId] = useState<string>('ui-kit');
 
-  // Per-User Top-10 Recent Menus State (Hydrated from DB on Login -> Updated Locally -> Flushed on Idle/Close)
+  // Per-User Recent Menus State
   const [recentMenus, setRecentMenus] = useState<RecentMenuRecord[]>([]);
   const [recentDirty, setRecentDirty] = useState<boolean>(false);
   const [recentLastSyncedUtc, setRecentLastSyncedUtc] = useState<string | undefined>(undefined);
   const idleFlushTimerRef = useRef<number | null>(null);
 
-  // Apply SuperAdmin's menu order from SQL Server when loaded
+  // Sync user role & permitted theme colour when restoring session on browser reload
+  useEffect(() => {
+    if (!authSession) return;
+    setUserRole(authSession.role);
+    const activeHex =
+      authSession.canCustomizeTheme && authSession.preferredColorHex
+        ? authSession.preferredColorHex
+        : getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E');
+    setThemeMode('single');
+    setPrimaryColor(activeHex);
+    setScrollbarColor(activeHex);
+  }, [authSession?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Apply SuperAdmin's menu order from SQL Server when loaded (filtering any legacy showcase id)
   useEffect(() => {
     if (!dbMenuOrder || dbMenuOrder.length === 0) return;
+    const cleanOrder = dbMenuOrder.filter((id) => id !== 'login-showcase');
     const map = new Map(INITIAL_MENUS.map((m) => [m.id, m]));
-    const ordered = dbMenuOrder.map((id) => map.get(id)).filter((m): m is NavMenuItem => Boolean(m));
-    const missing = INITIAL_MENUS.filter((m) => !dbMenuOrder.includes(m.id));
+    const ordered = cleanOrder.map((id) => map.get(id)).filter((m): m is NavMenuItem => Boolean(m));
+    const missing = INITIAL_MENUS.filter((m) => !cleanOrder.includes(m.id));
     if (ordered.length > 0) setMenus([...ordered, ...missing]);
   }, [dbMenuOrder]);
 
@@ -182,12 +230,12 @@ const AppContent: React.FC = () => {
   );
 
   const trackMenuLocally = useCallback(
-    (user: { userId: string; displayName: string }, menuId: string) => {
-      const meta = findMenuMeta(INITIAL_MENUS, menuId);
+    (session: AuthenticatedSession, menuId: string) => {
+      const meta = findMenuMeta(menus, menuId);
       if (!meta) return;
-      const next = recordMenuAccessLocal(
-        user.userId,
-        user.displayName,
+      const updated = recordMenuAccessLocal(
+        session.userId,
+        session.displayName,
         {
           menuId,
           label: meta.label,
@@ -196,58 +244,51 @@ const AppContent: React.FC = () => {
         },
         recentMenusLimit
       );
-      setRecentMenus(next.items);
-      setRecentDirty(next.dirty);
-      setRecentLastSyncedUtc(next.lastSyncedAtUtc);
-      scheduleIdleDbFlush(user.userId);
+      setRecentMenus(updated.items);
+      setRecentDirty(updated.dirty);
+      setRecentLastSyncedUtc(updated.lastSyncedAtUtc);
+      scheduleIdleDbFlush(session.userId);
     },
-    [recentMenusLimit, scheduleIdleDbFlush]
+    [menus, recentMenusLimit, scheduleIdleDbFlush]
   );
 
-  // Enforce SuperAdmin's recentMenusLimit dynamically whenever changed
   useEffect(() => {
-    setRecentMenus((prev) => prev.slice(0, recentMenusLimit));
-  }, [recentMenusLimit]);
+    if (!authSession) {
+      setRecentMenus([]);
+      setRecentDirty(false);
+      return;
+    }
 
-  // STAGE 1: Hydrate user's recent menus from SQL Server once when logged in
-  useEffect(() => {
-    if (!authSession) return;
     let active = true;
+    const immediateLocal = readLocalRecentCache(authSession.userId);
+    if (immediateLocal) {
+      setRecentMenus(immediateLocal.items.slice(0, recentMenusLimit));
+      setRecentDirty(immediateLocal.dirty);
+      setRecentLastSyncedUtc(immediateLocal.lastSyncedAtUtc);
+    }
 
-    // Immediately show any cached local entries for 0ms responsiveness
-    const cached = readLocalRecentCache(authSession.userId, authSession.displayName, recentMenusLimit);
-    setRecentMenus(cached.items);
-    setRecentDirty(cached.dirty);
-    setRecentLastSyncedUtc(cached.lastSyncedAtUtc);
-
-    hydrateRecentMenusOnLogin(authSession.userId, authSession.displayName, recentMenusLimit).then((hydrated) => {
-      if (!active) return;
-      if (hydrated.items.length === 0) {
-        // Seed initial landing screen into local cache on very first login
-        const initialId =
-          authSession.targetMenuId && authSession.targetMenuId !== 'login-showcase'
-            ? authSession.targetMenuId
-            : activeMenuId;
-        trackMenuLocally(authSession, initialId);
-      } else {
+    hydrateRecentMenusOnLogin(authSession.userId, authSession.displayName, recentMenusLimit).then(
+      (hydrated) => {
+        if (!active) return;
         setRecentMenus(hydrated.items);
         setRecentDirty(hydrated.dirty);
         setRecentLastSyncedUtc(hydrated.lastSyncedAtUtc);
       }
-    });
+    );
 
     return () => {
       active = false;
     };
   }, [authSession?.userId, recentMenusLimit]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // STAGE 3: Flush unsaved local Recent Menus to SQL Server on Tab Hide or Window Close (keepalive)
+  // Flush Recent Menus & Last Visited Page to SQL Server on Tab Hide or Window Close (Client CR 5.4)
   useEffect(() => {
     if (!authSession) return;
     const currentUserId = authSession.userId;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
+        updateUserSessionPreferencesApi(currentUserId, { lastVisitedMenuId: activeMenuId }, true);
         flushRecentMenusToDb(currentUserId, true, recentMenusLimit).then((synced) => {
           setRecentDirty(synced.dirty);
           setRecentLastSyncedUtc(synced.lastSyncedAtUtc);
@@ -256,6 +297,7 @@ const AppContent: React.FC = () => {
     };
 
     const handlePageHide = () => {
+      updateUserSessionPreferencesApi(currentUserId, { lastVisitedMenuId: activeMenuId }, true);
       flushRecentMenusToDb(currentUserId, true, recentMenusLimit);
     };
 
@@ -268,7 +310,7 @@ const AppContent: React.FC = () => {
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handlePageHide);
     };
-  }, [authSession]);
+  }, [authSession, activeMenuId, recentMenusLimit]);
 
   const handleReorderMenus = (next: NavMenuItem[]) => {
     setMenus(next);
@@ -279,20 +321,18 @@ const AppContent: React.FC = () => {
     }
   };
 
+  // Client CR 5.4: Save LastVisitedMenuId to SQL Server as user navigates
   const handleSelectMenu = (id: string) => {
-    if (id === 'login-showcase' && activeMenuId !== 'login-showcase') {
-      setPreviousMenuId(activeMenuId);
-    }
+    if (!isValidMenuId(menus, id)) return;
     setActiveMenuId(id);
-    if (id !== 'login-showcase') {
-      try {
-        localStorage.setItem(ACTIVE_MENU_KEY, id);
-      } catch {
-        // ignore
-      }
+    try {
+      localStorage.setItem(ACTIVE_MENU_KEY, id);
+    } catch {
+      // ignore
     }
     if (authSession) {
       trackMenuLocally(authSession, id);
+      updateUserSessionPreferencesApi(authSession.userId, { lastVisitedMenuId: id });
     }
   };
 
@@ -309,9 +349,10 @@ const AppContent: React.FC = () => {
       } catch {
         // ignore
       }
+      updateUserSessionPreferencesApi(authSession.userId, { lastVisitedMenuId: activeMenuId }, true);
       flushRecentMenusToDb(authSession.userId, true, recentMenusLimit);
     },
-    [authSession, recentMenusLimit]
+    [authSession, activeMenuId, recentMenusLimit]
   );
 
   const handleUnlockSession = useCallback(() => {
@@ -326,7 +367,7 @@ const AppContent: React.FC = () => {
 
   // Inactivity Monitor: Auto-lock session after SuperAdmin-configured idleTimeoutMinutes
   useEffect(() => {
-    if (!authSession || lockState || !enableIdleTimeout || activeMenuId === 'login-showcase') {
+    if (!authSession || lockState || !enableIdleTimeout || isSwitchingBranch) {
       return;
     }
 
@@ -356,29 +397,29 @@ const AppContent: React.FC = () => {
       activityEvents.forEach((ev) => window.removeEventListener(ev, bumpActivity));
       window.clearInterval(checker);
     };
-  }, [authSession, lockState, enableIdleTimeout, idleTimeoutMinutes, activeMenuId, triggerLockSession]);
+  }, [authSession, lockState, enableIdleTimeout, idleTimeoutMinutes, isSwitchingBranch, triggerLockSession]);
 
   const handleAuthenticated = (session: AuthenticatedSession) => {
     setAuthSession(session);
     setLockState(null);
+    setIsSwitchingBranch(false);
     lastActivityMsRef.current = Date.now();
+
+    // Client CR 5.4: Open target page (Attendance Check-In if toggled, else user's saved last visited page, else Dashboard)
+    const nextMenu = isValidMenuId(menus, session.targetMenuId)
+      ? session.targetMenuId
+      : 'dashboard';
+
+    setActiveMenuId(nextMenu);
     try {
       sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
       sessionStorage.removeItem(LOCK_STATE_KEY);
-    } catch {
-      // ignore
-    }
-    const nextMenu =
-      session.targetMenuId && session.targetMenuId !== 'login-showcase'
-        ? session.targetMenuId
-        : 'ui-kit';
-    setActiveMenuId(nextMenu);
-    try {
       localStorage.setItem(ACTIVE_MENU_KEY, nextMenu);
     } catch {
       // ignore
     }
     trackMenuLocally(session, nextMenu);
+    updateUserSessionPreferencesApi(session.userId, { lastVisitedMenuId: nextMenu });
   };
 
   const handleSignOut = async () => {
@@ -387,9 +428,14 @@ const AppContent: React.FC = () => {
       idleFlushTimerRef.current = null;
     }
     if (authSession) {
-      await flushRecentMenusToDb(authSession.userId, true, recentMenusLimit);
+      // Client CR 5.4: Persist exact last open page to SQL Server before signing out
+      await Promise.all([
+        updateUserSessionPreferencesApi(authSession.userId, { lastVisitedMenuId: activeMenuId }, true),
+        flushRecentMenusToDb(authSession.userId, true, recentMenusLimit),
+      ]);
     }
     setLockState(null);
+    setIsSwitchingBranch(false);
     setAuthSession(null);
     try {
       sessionStorage.removeItem(AUTH_SESSION_KEY);
@@ -397,7 +443,59 @@ const AppContent: React.FC = () => {
     } catch {
       // ignore
     }
-    toast.info('Signed Out', 'Recent menu history synced to SQL Server.');
+    // Reset visual accent back to default #9E007E when returning to Sign-In (Client CR 2.7 & 5.2)
+    const defBrand = getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E');
+    setPrimaryColor(defBrand);
+    setScrollbarColor(defBrand);
+    toast.info('Signed Out', 'Your last visited page and recent menus have been saved.');
+  };
+
+  const handleUserColorChange = (hex: string) => {
+    if (!authSession || !authSession.canCustomizeTheme) return;
+    const updatedSession: AuthenticatedSession = {
+      ...authSession,
+      preferredColorHex: hex,
+      accentHex: hex,
+    };
+    setAuthSession(updatedSession);
+    try {
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(updatedSession));
+    } catch {
+      // ignore
+    }
+    updateUserSessionPreferencesApi(authSession.userId, { preferredColorHex: hex });
+  };
+
+  const handleSwitchBranchConfirm = async (branch: AllocatedBranchItem, remember: boolean) => {
+    if (!authSession) return;
+    const updatedSession: AuthenticatedSession = {
+      ...authSession,
+      branchId: branch.branchId,
+      branchCode: branch.branchCode,
+      branchName: branch.branchName,
+      branchNameAr: branch.branchNameAr || branch.branchName,
+      companyId: branch.companyId,
+      companyCode: branch.companyCode,
+      companyName: branch.companyName,
+      companyNameAr: branch.companyNameAr || branch.companyName,
+    };
+    setAuthSession(updatedSession);
+    setIsSwitchingBranch(false);
+    try {
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(updatedSession));
+    } catch {
+      // ignore
+    }
+    if (remember) {
+      await updateUserSessionPreferencesApi(authSession.userId, {
+        preferredBranchId: branch.branchId,
+      });
+    }
+    const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+    toast.success(
+      'Active Branch Switched',
+      `${branch.companyName} ${sep} ${branch.branchName}`
+    );
   };
 
   const handleForceSyncRecent = async () => {
@@ -417,19 +515,47 @@ const AppContent: React.FC = () => {
     toast.info('Recent History Cleared', `Cleared recent menus for ${authSession.displayName}.`);
   };
 
-  // Show full-screen Login Experience when signed out OR when previewing 'login-showcase'
-  if (!authSession || activeMenuId === 'login-showcase') {
+  if (!authSession) {
+    return <LoginScreensPage onAuthenticated={handleAuthenticated} />;
+  }
+
+  if (isSwitchingBranch && authSession.allocatedBranches.length > 1) {
     return (
-      <LoginScreensPage
-        onAuthenticated={handleAuthenticated}
-        isPreviewInsideApp={Boolean(authSession && activeMenuId === 'login-showcase')}
-        onReturnToApp={() => setActiveMenuId(previousMenuId || 'ui-kit')}
+      <BranchSelectionScreen
+        user={{
+          userDbId: authSession.userDbId,
+          userId: authSession.userId,
+          email: authSession.email,
+          displayName: authSession.displayName,
+          displayNameAr: authSession.displayNameAr,
+          role: authSession.rawRole,
+          roleTitle: authSession.roleTitle,
+          canCustomizeTheme: authSession.canCustomizeTheme,
+          preferredColorHex: authSession.preferredColorHex,
+          preferredBranchId: authSession.branchId,
+          lastVisitedMenuId: activeMenuId,
+          allocatedBranches: authSession.allocatedBranches,
+        }}
+        openAttendanceImmediately={false}
+        brandHex={getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E')}
+        onBranchConfirmed={handleSwitchBranchConfirm}
+        onCancelSignOut={() => setIsSwitchingBranch(false)}
       />
     );
   }
 
+  const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+  const activeCompanyName =
+    language === 'ar' && authSession.companyNameAr
+      ? authSession.companyNameAr
+      : authSession.companyName;
+  const activeBranchName =
+    language === 'ar' && authSession.branchNameAr
+      ? authSession.branchNameAr
+      : authSession.branchName;
+
   const activeMenuMeta = findMenuMeta(menus, activeMenuId);
-  const lastUsedPageTitle = activeMenuMeta
+  const activePageTitle = activeMenuMeta
     ? language === 'ar'
       ? activeMenuMeta.labelAr
       : activeMenuMeta.label
@@ -443,13 +569,15 @@ const AppContent: React.FC = () => {
             userId: authSession.userId,
             displayName: authSession.displayName,
             roleTitle: authSession.roleTitle,
-            role: authSession.role,
-            companyCr: authSession.companyCr,
-            companyLabel: authSession.companyLabel,
+            role: authSession.rawRole,
+            email: authSession.email,
+            branchName: activeBranchName,
+            companyName: activeCompanyName,
+            canCustomizeTheme: authSession.canCustomizeTheme,
           }}
           lockReason={lockState.reason}
           lockedAtIso={lockState.lockedAtIso}
-          lastPageLabel={lastUsedPageTitle}
+          lastPageLabel={activePageTitle}
           idleMinutesConfigured={idleTimeoutMinutes}
           onUnlock={handleUnlockSession}
           onFullSignOut={handleSignOut}
@@ -465,11 +593,19 @@ const AppContent: React.FC = () => {
           userId: authSession.userId,
           displayName: authSession.displayName,
           roleTitle: authSession.roleTitle,
-          role: authSession.role,
-          companyCr: authSession.companyCr,
-          companyLabel: authSession.companyLabel,
+          role: authSession.rawRole,
+          email: authSession.email,
+          branchName: activeBranchName,
+          companyName: activeCompanyName,
+          canCustomizeTheme: authSession.canCustomizeTheme,
+          allocatedBranchesCount: authSession.allocatedBranches.length,
+          onSwitchBranch:
+            authSession.allocatedBranches.length > 1
+              ? () => setIsSwitchingBranch(true)
+              : undefined,
         }}
-        currentUserLabel={`${authSession.displayName} (${authSession.userId} • ${authSession.companyCr})`}
+        currentUserLabel={`${authSession.displayName} (${authSession.userId} ${sep} ${activeBranchName})`}
+        onUserColorChange={handleUserColorChange}
         onLockScreen={() => triggerLockSession('manual')}
         onSignOut={handleSignOut}
         recentMenus={recentMenus}
@@ -487,19 +623,18 @@ const AppContent: React.FC = () => {
         ) : activeMenuId === 'manual' ? (
           <Card title="PROMPT HRMS — User Manual" subtitle="Step-by-step application guide">
             <ol style={{ paddingInlineStart: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <li><strong>User Profile, Photo, Password Reset (Email + OTP) &amp; Lock Screen:</strong> Click your <em>Profile Icon</em> in the top-right header to upload/change your Profile Image, Change Password, request a 3-step <em>Reset Password via Email &amp; 6-Digit OTP</em>, <em>Lock Screen / Logoff</em> (unlocks with password directly back to your exact last-used page), or <em>Sign Out</em>.</li>
-              <li><strong>SuperAdmin Auto-Logoff / Idle Timeout:</strong> In <em>Application Settings → 3. Session Auto-Lock &amp; Governance</em>, SuperAdmin configures the inactivity minutes (default <code>20 minutes</code>) after which inactive sessions automatically lock and resume the last-used page on password entry.</li>
-              <li><strong>Global Application Settings (Gulf / Bahrain Default):</strong> Click the <em>Settings</em> gear icon in the top header to configure Date Format (default <code>DD-MM-YYYY</code> or <code>DD-MMM-YYYY</code>), Time Format (<code>12h</code> / <code>24h</code>), Gulf Currency &amp; Decimal Precision (default <code>BHD</code> 3 decimals), and Time Zone (default <code>Asia/Bahrain</code>).</li>
-              <li><strong>Interactive Login Screens:</strong> Click <em>Login Screens (3 Styles)</em> in the menu or <em>Sign Out</em> in your Profile dropdown to explore the Studio Split, Horizon Portal, and Nocturne &amp; Pulse login experiences with 16 PROMPT brand palettes, OTP, and ERP SSO.</li>
-              <li><strong>Per-User Recent Menus &amp; Hybrid Sync:</strong> Click the <em>Recent</em> button in the top header to slide open the Right-Side Canvas showing your recent menus with exact Date &amp; Time stamps, synced seamlessly via Local Storage + SQL Server write-behind.</li>
-              <li><strong>Corporate Identity &amp; Theme:</strong> SuperAdmin can customize colors, gradients, fonts, menu layouts, and card shadows, then click <em>Save Corporate Settings to DB (All Users)</em> so every logged-in user inherits the Corporate Identity.</li>
-              <li><strong>Quick Access &amp; Admin Menu Flow:</strong> Pin sidebar items to the Quick Access bar, or drag-and-drop and lock menu order as SuperAdmin.</li>
+              <li><strong>Studio Split Sign-In &amp; 3-Step Server-Masked OTP:</strong> Sign in with User ID / Email &amp; Password or use the 3-step One-Time Code flow (Step 1 Identify → Step 2 Read-Only Server-Masked Details → Step 3 6-Digit SMS/Email Verification). Enable <em>Open Attendance Check-In immediately</em> to jump straight to biometric check-in.</li>
+              <li><strong>SQL Server Allocated Branch Selection:</strong> After authentication, users with multiple allocated branches in <code>dbo.UserBranchAllocations</code> choose their working branch; single-branch users go straight in automatically.</li>
+              <li><strong>Default Values Table (Zero Hardcoding):</strong> Under <em>Application Settings → 5. Default Values Table (DB)</em>, SuperAdmin can update copyright text, company name, suite version, brand colour (<code>#9E007E</code>), or mobile country code (<code>+973</code>) in SQL Server and see every screen update live without code changes.</li>
+              <li><strong>Resume Last Visited Page &amp; Lock Screen:</strong> Signing out or locking the screen saves your active page in <code>dbo.AppUsers.LastVisitedMenuId</code> so your next sign-in re-opens the exact page where you left off.</li>
+              <li><strong>Permission-Gated Brand Colour:</strong> Users granted <code>CanCustomizeTheme</code> in <code>dbo.AppUsers</code> can personalize their workspace colour inside the dashboard while Sign-In always uses <code>#9E007E</code>.</li>
+              <li><strong>Global Regional Formatting:</strong> Configure Gulf Currency (<code>BHD</code> 3 decimals default), Date Format (<code>DD-MM-YYYY</code> / <code>DD-MMM-YYYY</code>), Time Format (<code>12h</code> / <code>24h</code>), and Time Zone (<code>Asia/Bahrain</code>) in <em>Application Settings</em>.</li>
             </ol>
           </Card>
         ) : (
           <Card
-            title={`Module: ${menus.find((m) => m.id === activeMenuId)?.label ?? activeMenuId}`}
-            subtitle={`Signed in as ${authSession.displayName} (${authSession.roleTitle}) • ${authSession.companyLabel}`}
+            title={`Module: ${activePageTitle}`}
+            subtitle={`Signed in as ${authSession.displayName} (${authSession.roleTitle}) ${sep} ${activeCompanyName} ${sep} ${activeBranchName}`}
           >
             <p style={{ margin: 0, color: 'var(--ug-text-secondary)' }}>
               This module placeholder will be built in the upcoming feature phase using the approved{' '}

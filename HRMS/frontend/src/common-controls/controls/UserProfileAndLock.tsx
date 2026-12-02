@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Building2,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -18,6 +19,14 @@ import {
   Unlock,
   Upload,
 } from 'lucide-react';
+import {
+  changeUserPasswordApi,
+  identifyStaffForOtpApi,
+  loginWithPasswordApi,
+  OtpSendResponse,
+  resetUserPasswordWithOtpApi,
+  sendOtpChallengeApi,
+} from '../../services/authConfigApi';
 import { PromptLogo } from './BrandAndLoader';
 import { Modal } from './ContainersAndPopups';
 import { Alert, Badge, Button, Tooltip } from './HelpAndFeedback';
@@ -29,20 +38,21 @@ export interface UserProfileInfo {
   displayName: string;
   roleTitle: string;
   role: string;
-  companyCr: string;
-  companyLabel: string;
   email?: string;
+  branchName?: string;
+  companyName?: string;
+  canCustomizeTheme?: boolean;
+  allocatedBranchesCount?: number;
+  onSwitchBranch?: () => void;
 }
 
 interface StoredUserProfileRecord {
   avatarDataUrl?: string;
   email: string;
-  password: string;
   updatedAtUtc?: string;
 }
 
 const USER_PROFILES_STORAGE_KEY = 'prompt_hrms_user_profiles_v1';
-const DEMO_RESET_OTP = '482910';
 
 function defaultEmailForUser(userId: string, displayName?: string): string {
   const cleanId = userId.trim().toUpperCase();
@@ -84,36 +94,15 @@ export function getStoredUserProfile(
   const key = userId.trim().toUpperCase() || 'DEFAULT';
   const map = readAllProfiles();
   const existing = map[key];
-  if (existing) return existing;
+  if (existing) {
+    return {
+      ...existing,
+      email: fallbackEmail || existing.email || defaultEmailForUser(userId, displayName),
+    };
+  }
   return {
     email: fallbackEmail || defaultEmailForUser(userId, displayName),
-    password: 'Prompt@2026',
   };
-}
-
-export function verifyStoredUserPassword(userId: string, candidatePassword: string): boolean {
-  const rec = getStoredUserProfile(userId);
-  return candidatePassword === rec.password;
-}
-
-export function saveStoredUserPassword(
-  userId: string,
-  newPassword: string,
-  displayName?: string,
-  emailOverride?: string
-): StoredUserProfileRecord {
-  const key = userId.trim().toUpperCase() || 'DEFAULT';
-  const map = readAllProfiles();
-  const current = getStoredUserProfile(userId, displayName, emailOverride);
-  const updated: StoredUserProfileRecord = {
-    ...current,
-    email: emailOverride?.trim() || current.email,
-    password: newPassword,
-    updatedAtUtc: new Date().toISOString(),
-  };
-  map[key] = updated;
-  writeAllProfiles(map);
-  return updated;
 }
 
 export function saveStoredUserAvatar(
@@ -157,7 +146,6 @@ function resizeImageFileToDataUrl(file: File, maxPx = 240): Promise<string> {
           resolve(String(reader.result));
           return;
         }
-        // Center-crop square
         const minSide = Math.min(img.width, img.height);
         const sx = Math.max(0, (img.width - minSide) / 2);
         const sy = Math.max(0, (img.height - minSide) / 2);
@@ -251,8 +239,7 @@ export const UserAvatarBadge: React.FC<UserAvatarBadgeProps> = ({
 };
 
 /* ============================================================================
-   3-STEP EMAIL + OTP PASSWORD RESET MODAL (Profile Dropdown & Lock Screen)
-   Step 1: Enter Email & Send OTP -> Step 2: Verify 6-Digit OTP -> Step 3: Set New Password
+   3-STEP SERVER-BACKED PASSWORD RESET VIA OTP MODAL
    ============================================================================ */
 export interface PasswordResetOtpModalProps {
   open: boolean;
@@ -276,19 +263,23 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
   const isAr = language === 'ar';
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [email, setEmail] = useState<string>('');
+  const [identifier, setIdentifier] = useState<string>('');
+  const [lookupToken, setLookupToken] = useState<string>('');
+  const [sentChallenge, setSentChallenge] = useState<OtpSendResponse | null>(null);
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [countdown, setCountdown] = useState<number>(0);
   const [newPassword, setNewPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [showNewPw, setShowNewPw] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     if (open) {
-      const rec = getStoredUserProfile(userId, displayName, initialEmail);
-      setEmail(rec.email);
+      setIdentifier(initialEmail || userId);
+      setLookupToken('');
+      setSentChallenge(null);
       setStep(1);
       setOtpDigits(['', '', '', '', '', '']);
       setCountdown(0);
@@ -297,7 +288,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
       setShowNewPw(false);
       setErrorMsg('');
     }
-  }, [open, userId, displayName, initialEmail]);
+  }, [open, userId, initialEmail]);
 
   useEffect(() => {
     if (!open || countdown <= 0) return;
@@ -305,24 +296,53 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
     return () => window.clearTimeout(t);
   }, [open, countdown]);
 
-  const handleSendEmailOtp = (e?: React.FormEvent) => {
+  const handleRequestOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const trimmed = email.trim();
-    if (!trimmed || !trimmed.includes('@')) {
-      setErrorMsg(isAr ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid corporate email address.');
+    const trimmed = identifier.trim();
+    if (!trimmed) {
+      setErrorMsg(isAr ? 'يرجى إدخال البريد الإلكتروني أو الرقم الوظيفي.' : 'Please enter your Staff ID or registered corporate email.');
       return;
     }
+
+    setBusy(true);
     setErrorMsg('');
-    setStep(2);
-    setOtpDigits(['', '', '', '', '', '']);
-    setCountdown(59);
-    toast.info(
-      isAr ? 'تم إرسال رمز التحقق إلى البريد' : 'Email OTP Verification Sent',
-      isAr
-        ? `تم إرسال الرمز إلى ${trimmed} (رمز التجربة: ${DEMO_RESET_OTP})`
-        : `6-digit OTP sent to ${trimmed} — Demo OTP: ${DEMO_RESET_OTP}`
-    );
-    window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    try {
+      const identified = await identifyStaffForOtpApi(trimmed);
+      if (!identified.hasRegisteredMobile) {
+        setErrorMsg(
+          identified.missingMobileMessage ||
+            'No mobile number is registered on your staff record. Please contact HR.'
+        );
+        return;
+      }
+      setLookupToken(identified.lookupToken);
+      const sent = await sendOtpChallengeApi(identified.lookupToken);
+      setSentChallenge(sent);
+      setOtpDigits(['', '', '', '', '', '']);
+      setCountdown(sent.resendCooldownSeconds || 30);
+      setStep(2);
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 80);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Staff account not found.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!lookupToken) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const sent = await sendOtpChallengeApi(lookupToken);
+      setSentChallenge(sent);
+      setOtpDigits(['', '', '', '', '', '']);
+      setCountdown(sent.resendCooldownSeconds || 30);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to resend code.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDigitChange = (idx: number, raw: string) => {
@@ -351,31 +371,19 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
     }
   };
 
-  const handleVerifyOtp = (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const code = otpDigits.join('');
-    if (code.length < 6) {
+  const handleContinueToPasswordStep = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otpDigits.join('').length < 6) {
       setErrorMsg(isAr ? 'يرجى إدخال الرمز المكون من 6 أرقام.' : 'Please enter all 6 digits of the verification code.');
-      return;
-    }
-    if (code !== DEMO_RESET_OTP) {
-      setErrorMsg(
-        isAr
-          ? `الرمز غير صحيح. للتجربة استخدم الرمز ${DEMO_RESET_OTP}.`
-          : `Invalid OTP code. Use ${DEMO_RESET_OTP} for verification.`
-      );
       return;
     }
     setErrorMsg('');
     setStep(3);
-    toast.success(
-      isAr ? 'تم التحقق من الرمز بنجاح' : 'OTP Verified Successfully',
-      isAr ? 'يمكنك الآن تعيين كلمة المرور الجديدة.' : 'Identity verified. Please enter your new password.'
-    );
   };
 
-  const handleSaveResetPassword = (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const handleSaveResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sentChallenge) return;
     if (!newPassword || newPassword.length < 6) {
       setErrorMsg(
         isAr ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.' : 'New password must be at least 6 characters.'
@@ -386,15 +394,25 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
       setErrorMsg(isAr ? 'كلمتا المرور غير متطابقتين.' : 'New password and confirmation do not match.');
       return;
     }
-    saveStoredUserPassword(userId, newPassword, displayName, email.trim());
-    toast.success(
-      isAr ? 'تم تغيير كلمة المرور بنجاح' : 'Password Reset Complete',
-      isAr
-        ? `تم تحديث كلمة المرور لحساب ${displayName}.`
-        : `Your new password for ${displayName} (${userId}) is now active.`
-    );
-    onPasswordUpdated?.(newPassword);
-    onClose();
+
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      await resetUserPasswordWithOtpApi(sentChallenge.challengeToken, otpDigits.join(''), newPassword);
+      toast.success(
+        isAr ? 'تم تغيير كلمة المرور بنجاح' : 'Password Reset Complete',
+        isAr
+          ? `تم تحديث كلمة المرور لحساب ${displayName} في قاعدة البيانات.`
+          : `Password updated in SQL Server for ${displayName}.`
+      );
+      onPasswordUpdated?.(newPassword);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid or expired OTP code.');
+      setStep(2);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const strength = computePasswordStrength(newPassword);
@@ -404,7 +422,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
       open={open}
       onClose={onClose}
       size="md"
-      title={isAr ? 'طلب إعادة تعيين كلمة المرور عبر البريد ورمز التحقق' : 'Reset Password via Email & OTP'}
+      title={isAr ? 'إعادة تعيين كلمة المرور عبر رمز التحقق (OTP)' : 'Reset Password via Verification OTP'}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {/* Step Progress Indicator */}
@@ -420,9 +438,9 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
           }}
         >
           {[
-            { n: 1, label: isAr ? '1. البريد الإلكتروني' : '1. Email Request' },
-            { n: 2, label: isAr ? '2. رمز التحقق OTP' : '2. Verify OTP' },
-            { n: 3, label: isAr ? '3. كلمة المرور الجديدة' : '3. New Password' },
+            { n: 1, label: isAr ? '1. التعريف' : '1. Identify' },
+            { n: 2, label: isAr ? '2. رمز OTP' : '2. Verify OTP' },
+            { n: 3, label: isAr ? '3. كلمة المرور' : '3. New Password' },
           ].map((s) => {
             const active = step === s.n;
             const done = step > s.n;
@@ -467,29 +485,29 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
         {errorMsg && <Alert variant="danger">{errorMsg}</Alert>}
 
         {step === 1 && (
-          <form onSubmit={handleSendEmailOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: '0.88rem', color: 'var(--ug-text-secondary)', lineHeight: 1.5 }}>
               {isAr
-                ? `أدخل البريد الإلكتروني المسجل لحساب ${displayName} لإرسال رمز التحقق المكون من 6 أرقام.`
-                : `Confirm the registered corporate email for ${displayName} (${userId}). We will send a 6-digit one-time verification code.`}
+                ? 'أدخل البريد الإلكتروني المؤسسي أو الرقم الوظيفي لإرسال رمز التحقق إلى رقم جوالك المسجل في ملفك الوظيفي.'
+                : 'Enter your corporate email or Staff ID. A 6-digit verification code will be sent to the mobile number registered on your staff record.'}
             </div>
 
             <div className="ug-field">
               <label className="ug-label">
-                {isAr ? 'البريد الإلكتروني المؤسسي' : 'Registered Corporate Email'} *
+                {isAr ? 'البريد الإلكتروني أو الرقم الوظيفي' : 'Staff ID or Corporate Email'} *
               </label>
-              <div className="ug-input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <Mail
                   size={16}
                   style={{ position: 'absolute', insetInlineStart: 12, color: 'var(--ug-muted)', pointerEvents: 'none' }}
                 />
                 <input
-                  type="email"
+                  type="text"
                   className="ug-input"
                   style={{ paddingInlineStart: 36, width: '100%' }}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@uniglobal.bh"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="e.g. ADMIN-01 or name@uniglobal.bh"
                   required
                 />
               </div>
@@ -499,43 +517,41 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
               <Button type="button" variant="secondary" onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="primary" icon={<Mail size={15} />}>
-                {isAr ? 'إرسال رمز التحقق (OTP)' : 'Send OTP to Email'}
+              <Button type="submit" variant="primary" disabled={busy} icon={<Mail size={15} />}>
+                {isAr ? 'إرسال رمز التحقق' : 'Send Verification OTP'}
               </Button>
             </div>
           </form>
         )}
 
-        {step === 2 && (
-          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <Alert variant="info" title={isAr ? 'تم إرسال الرمز' : `OTP Sent to ${email}`}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <span>
-                  {isAr
-                    ? `أدخل الرمز المكون من 6 أرقام (للتجربة: ${DEMO_RESET_OTP})`
-                    : `Enter the 6-digit code sent to your inbox (Demo OTP: ${DEMO_RESET_OTP}).`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpDigits(DEMO_RESET_OTP.split(''));
-                    setErrorMsg('');
-                  }}
-                  style={{
-                    border: 'none',
-                    borderRadius: 999,
-                    padding: '3px 10px',
-                    background: 'var(--ug-active-bg)',
-                    color: '#ffffff',
-                    fontSize: '0.76rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isAr ? 'تعبئة الرمز التجريبي' : `Fill Demo OTP (${DEMO_RESET_OTP})`}
-                </button>
-              </div>
+        {step === 2 && sentChallenge && (
+          <form onSubmit={handleContinueToPasswordStep} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <Alert variant="info">
+              <span>
+                {isAr
+                  ? `تم إرسال رمز مكون من 6 أرقام إلى ${sentChallenge.maskedDestination}.`
+                  : `We sent a 6-digit verification code to ${sentChallenge.maskedDestination}.`}
+              </span>
             </Alert>
+
+            {sentChallenge.testingOtpCode && (
+              <div
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: 8,
+                  background: '#FFFBEB',
+                  border: '1px dashed #F59E0B',
+                  color: '#92400E',
+                  fontSize: '0.78rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span>{isAr ? 'وضع الاختبار (UAT فقط):' : 'UAT Testing Mode (DB flag active):'}</span>
+                <strong style={{ letterSpacing: '1.5px' }}>{sentChallenge.testingOtpCode}</strong>
+              </div>
+            )}
 
             <div dir="ltr" style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
               {otpDigits.map((digit, idx) => (
@@ -573,7 +589,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
                 className="ug-btn ug-btn-ghost ug-btn-sm"
                 onClick={() => setStep(1)}
               >
-                {isAr ? 'تعديل البريد الإلكتروني' : 'Change Email'}
+                {isAr ? 'رجوع' : 'Change Staff ID'}
               </button>
               {countdown > 0 ? (
                 <span style={{ color: 'var(--ug-muted)' }}>
@@ -583,7 +599,8 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
                 <button
                   type="button"
                   className="ug-btn ug-btn-ghost ug-btn-sm"
-                  onClick={() => handleSendEmailOtp()}
+                  disabled={busy}
+                  onClick={handleResend}
                 >
                   <RefreshCw size={13} /> {isAr ? 'إعادة إرسال الرمز' : 'Resend OTP'}
                 </button>
@@ -595,7 +612,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
               <Button type="submit" variant="primary" icon={<ShieldCheck size={15} />}>
-                {isAr ? 'تحقق ومتابعة' : 'Verify OTP & Continue'}
+                {isAr ? 'متابعة' : 'Continue'}
               </Button>
             </div>
           </form>
@@ -608,8 +625,8 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
                 <CheckCircle2 size={16} />
                 <span>
                   {isAr
-                    ? `تم التحقق من البريد ${email}. يرجى إدخال كلمة المرور الجديدة.`
-                    : `Verified ${email}. Set your new password below.`}
+                    ? 'يرجى إدخال كلمة المرور الجديدة وتأكيدها.'
+                    : 'Enter and confirm your new password below.'}
                 </span>
               </div>
             </Alert>
@@ -677,7 +694,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
               <Button type="button" variant="secondary" onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="primary" icon={<KeyRound size={15} />}>
+              <Button type="submit" variant="primary" disabled={busy} icon={<KeyRound size={15} />}>
                 {isAr ? 'حفظ كلمة المرور الجديدة' : 'Update Password'}
               </Button>
             </div>
@@ -690,8 +707,7 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
 
 /* ============================================================================
    HEADER PROFILE ICON & DROPDOWN MENU
-   Includes: Avatar + Name, Change Profile Image, Change Password,
-   Reset Password (Email + OTP), Lock Screen / Logoff, and Sign Out
+   Client CR 5.3: "CR" removed from Profile Menu (shows Staff ID · Branch Name)
    ============================================================================ */
 export interface HeaderProfileMenuProps {
   user: UserProfileInfo;
@@ -704,9 +720,10 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
   onLockScreen,
   onSignOut,
 }) => {
-  const { language, enableIdleTimeout, idleTimeoutMinutes } = useTheme();
+  const { language, enableIdleTimeout, idleTimeoutMinutes, getDefaultText } = useTheme();
   const toast = useToast();
   const isAr = language === 'ar';
+  const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
 
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [profileRecord, setProfileRecord] = useState<StoredUserProfileRecord>(() =>
@@ -724,6 +741,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
   const [nextPw, setNextPw] = useState<string>('');
   const [confirmNextPw, setConfirmNextPw] = useState<string>('');
   const [showPwFields, setShowPwFields] = useState<boolean>(false);
+  const [pwBusy, setPwBusy] = useState<boolean>(false);
   const [pwError, setPwError] = useState<string>('');
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -793,16 +811,8 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
     setChangePwModalOpen(true);
   };
 
-  const handleDirectChangePassword = (e: React.FormEvent) => {
+  const handleDirectChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!verifyStoredUserPassword(user.userId, currentPw)) {
-      setPwError(
-        isAr
-          ? 'كلمة المرور الحالية غير صحيحة. يمكنك استخدام خيار إعادة التعيين عبر البريد ورمز OTP.'
-          : 'Current password is incorrect. (Default is Prompt@2026, or use Reset via Email OTP).'
-      );
-      return;
-    }
     if (!nextPw || nextPw.length < 6) {
       setPwError(isAr ? 'يجب أن تكون كلمة المرور الجديدة 6 أحرف على الأقل.' : 'New password must be at least 6 characters.');
       return;
@@ -811,24 +821,35 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
       setPwError(isAr ? 'كلمتا المرور غير متطابقتين.' : 'New password and confirmation do not match.');
       return;
     }
-    const updated = saveStoredUserPassword(user.userId, nextPw, user.displayName);
-    setProfileRecord(updated);
-    setChangePwModalOpen(false);
-    toast.success(
-      isAr ? 'تم تغيير كلمة المرور' : 'Password Changed Successfully',
-      isAr ? 'تم تحديث كلمة المرور الخاصة بك.' : 'Your updated password is active for Login and Lock Screen.'
-    );
+
+    setPwBusy(true);
+    setPwError('');
+    try {
+      await changeUserPasswordApi(user.userId, currentPw, nextPw);
+      setChangePwModalOpen(false);
+      toast.success(
+        isAr ? 'تم تغيير كلمة المرور' : 'Password Changed Successfully',
+        isAr ? 'تم تحديث كلمة المرور في قاعدة البيانات.' : 'Your updated password is saved in SQL Server.'
+      );
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Current password is incorrect.');
+    } finally {
+      setPwBusy(false);
+    }
   };
 
   const pwStrength = computePasswordStrength(nextPw);
+  const userSubLabel = user.branchName
+    ? `${user.userId} ${sep} ${user.branchName}`
+    : `${user.userId} ${sep} ${user.roleTitle}`;
 
   return (
     <div ref={wrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
       <Tooltip
         content={
           isAr
-            ? `${user.displayName} (${user.roleTitle}) — الملف الشخصي، كلمة المرور، قفل الشاشة والخروج`
-            : `${user.displayName} (${user.userId} • ${user.companyCr}) — Profile, Password, Lock Screen & Sign Out`
+            ? `${user.displayName} (${userSubLabel}) — الملف الشخصي، قفل الشاشة والخروج`
+            : `${user.displayName} (${userSubLabel}) — Profile, Password, Lock Screen & Sign Out`
         }
         theme="primary"
         placement="bottom"
@@ -899,7 +920,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
             overflow: 'hidden',
           }}
         >
-          {/* User Identity Card */}
+          {/* User Identity Card — CR removed per Client CR 5.3 */}
           <div
             style={{
               padding: '14px 16px',
@@ -964,7 +985,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
                 <Badge variant="primary">{user.role}</Badge>
               </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--ug-text-secondary)', marginTop: 2 }}>
-                {user.userId} • {user.companyCr}
+                {userSubLabel}
               </div>
               <div
                 style={{
@@ -975,13 +996,33 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {profileRecord.email}
+                {user.email || profileRecord.email}
               </div>
             </div>
           </div>
 
           {/* Profile & Security Action Items */}
           <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {user.allocatedBranchesCount && user.allocatedBranchesCount > 1 && user.onSwitchBranch && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ug-nav-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  user.onSwitchBranch?.();
+                }}
+                style={{ justifyContent: 'flex-start', padding: '9px 12px', fontSize: '0.86rem' }}
+              >
+                <Building2 size={15} style={{ color: 'var(--ug-primary)', flexShrink: 0 }} />
+                <span>
+                  {isAr
+                    ? `تبديل الفرع (${user.branchName || ''})`
+                    : `Switch Branch (${user.branchName || ''})`}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               role="menuitem"
@@ -1015,7 +1056,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
               style={{ justifyContent: 'flex-start', padding: '9px 12px', fontSize: '0.86rem' }}
             >
               <Mail size={15} style={{ color: 'var(--ug-primary)', flexShrink: 0 }} />
-              <span>{isAr ? 'طلب إعادة تعيين كلمة المرور (OTP)' : 'Reset Password (Email + OTP)'}</span>
+              <span>{isAr ? 'إعادة تعيين كلمة المرور (OTP)' : 'Reset Password (OTP)'}</span>
             </button>
 
             <button
@@ -1120,7 +1161,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{user.displayName}</div>
             <div style={{ fontSize: '0.8rem', color: 'var(--ug-muted)' }}>
-              {user.roleTitle} • {user.userId}
+              {user.roleTitle} {sep} {user.userId}
             </div>
           </div>
 
@@ -1234,13 +1275,13 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
               }}
               style={{ color: 'var(--ug-primary)', padding: '4px 6px' }}
             >
-              {isAr ? 'نسيت كلمة المرور؟ أرسل OTP' : 'Forgot? Reset via Email OTP'}
+              {isAr ? 'نسيت كلمة المرور؟ أرسل OTP' : 'Forgot? Reset via OTP'}
             </button>
             <div style={{ display: 'flex', gap: 8 }}>
               <Button type="button" variant="secondary" size="sm" onClick={() => setChangePwModalOpen(false)}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="primary" size="sm" icon={<KeyRound size={14} />}>
+              <Button type="submit" variant="primary" size="sm" disabled={pwBusy} icon={<KeyRound size={14} />}>
                 {isAr ? 'حفظ' : 'Save Password'}
               </Button>
             </div>
@@ -1248,13 +1289,13 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
         </form>
       </Modal>
 
-      {/* Modal 3: 3-Step Request / Reset Password via Email + OTP */}
+      {/* Modal 3: 3-Step Request / Reset Password via OTP */}
       <PasswordResetOtpModal
         open={resetOtpModalOpen}
         onClose={() => setResetOtpModalOpen(false)}
         userId={user.userId}
         displayName={user.displayName}
-        initialEmail={profileRecord.email}
+        initialEmail={user.email || profileRecord.email}
       />
     </div>
   );
@@ -1262,7 +1303,7 @@ export const HeaderProfileMenu: React.FC<HeaderProfileMenuProps> = ({
 
 /* ============================================================================
    FULL-SCREEN SESSION LOCK / LOGOFF OVERLAY
-   Unlocks with Password and returns immediately to the exact Last-Used Page
+   Unlocks via SQL Server password check and returns to the exact Last-Used Page
    ============================================================================ */
 export interface SessionLockScreenProps {
   user: UserProfileInfo;
@@ -1292,13 +1333,17 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
     formatTime,
     formatDateTime,
     timeZone,
+    getDefaultText,
+    formatCopyrightLine,
   } = useTheme();
   const toast = useToast();
   const isAr = language === 'ar';
+  const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
 
   const [password, setPassword] = useState<string>('');
   const [showPw, setShowPw] = useState<boolean>(false);
   const [capsLock, setCapsLock] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -1319,27 +1364,28 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
     return () => window.clearInterval(t);
   }, []);
 
-  const handleUnlockSubmit = (e: React.FormEvent) => {
+  const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password) {
       setErrorMsg(isAr ? 'يرجى إدخال كلمة المرور لفتح الجلسة.' : 'Please enter your password to resume your session.');
       return;
     }
-    if (!verifyStoredUserPassword(user.userId, password)) {
-      setErrorMsg(
-        isAr
-          ? 'كلمة المرور غير صحيحة. حاول مرة أخرى أو استخدم إعادة التعيين عبر البريد ورمز OTP.'
-          : 'Incorrect password. Try again (default: Prompt@2026) or click Reset Password via Email OTP.'
-      );
-      return;
-    }
+
+    setBusy(true);
     setErrorMsg('');
-    setPassword('');
-    toast.success(
-      isAr ? 'تم فتح الجلسة بنجاح' : 'Session Unlocked',
-      isAr ? `تمت العودة إلى صفحة: ${lastPageLabel}` : `Resumed your exact last page: ${lastPageLabel}`
-    );
-    onUnlock();
+    try {
+      await loginWithPasswordApi(user.userId, password);
+      setPassword('');
+      toast.success(
+        isAr ? 'تم فتح الجلسة بنجاح' : 'Session Unlocked',
+        isAr ? `تمت العودة إلى صفحة: ${lastPageLabel}` : `Resumed your exact last page: ${lastPageLabel}`
+      );
+      onUnlock();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Incorrect password.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -1390,7 +1436,7 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
             }}
           >
             <Clock size={14} style={{ color: 'var(--ug-primary)' }} />
-            {formatDate(now)} • {formatTime(now, true)} ({timeZone})
+            {formatDate(now)} ({timeZone}) {sep} {formatTime(now, true)}
           </span>
 
           <Button
@@ -1453,7 +1499,8 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
             {user.displayName}
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--ug-text-secondary)', marginTop: 3 }}>
-            {user.roleTitle} • {user.userId} ({user.companyCr})
+            {user.roleTitle} {sep} {user.userId}
+            {user.branchName ? ` ${sep} ${user.branchName}` : ''}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)', marginTop: 3 }}>
             {isAr ? 'وقت القفل:' : 'Locked at:'} {formatDateTime(lockedAtIso)}
@@ -1503,7 +1550,7 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
               <input
                 type={showPw ? 'text' : 'password'}
                 className="ug-input"
-                style={{ width: '100%', paddingInlineStart: 36, paddingInlineEnd: 40, height: 42 }}
+                style={{ width: '100%', paddingInlineStart: 36, paddingInlineEnd: 40, height: 44 }}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyUp={(e) => setCapsLock(e.getModifierState('CapsLock'))}
@@ -1531,6 +1578,7 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
             type="submit"
             variant="primary"
             size="lg"
+            disabled={busy}
             icon={<Unlock size={16} />}
             style={{ width: '100%', justifyContent: 'center' }}
           >
@@ -1572,10 +1620,9 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
         </div>
       </div>
 
-      {/* Footer Credits */}
+      {/* Consistent DB Copyright Footer (Client CR 4.2) */}
       <div style={{ textAlign: 'center', fontSize: '0.78rem', color: 'var(--ug-muted)' }}>
-        © {new Date().getFullYear()} <strong>UniGlobal Consultancy Services W.L.L.</strong> • Engineered by{' '}
-        <strong>SaNDS Lab Middle East W.L.L.</strong>
+        {formatCopyrightLine()}
       </div>
 
       <PasswordResetOtpModal
@@ -1583,7 +1630,7 @@ export const SessionLockScreen: React.FC<SessionLockScreenProps> = ({
         onClose={() => setResetModalOpen(false)}
         userId={user.userId}
         displayName={user.displayName}
-        initialEmail={profileRecord.email}
+        initialEmail={user.email || profileRecord.email}
         onPasswordUpdated={(updatedPw) => {
           setPassword(updatedPw);
           setErrorMsg('');

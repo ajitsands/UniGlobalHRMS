@@ -66,6 +66,7 @@ interface AppShellProps {
   onSelectMenu: (id: string) => void;
   currentUser?: UserProfileInfo;
   currentUserLabel?: string;
+  onUserColorChange?: (hex: string) => void;
   onLockScreen?: () => void;
   onSignOut?: () => void;
   recentMenus?: RecentMenuRecord[];
@@ -76,6 +77,25 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+const PROMPT_ERP_SWATCHES: { name: string; hex: string }[] = [
+  { name: 'Maroon', hex: '#9E007E' },
+  { name: 'Green', hex: '#00A76F' },
+  { name: 'Olive', hex: '#6B8E23' },
+  { name: 'Purple', hex: '#7C3AED' },
+  { name: 'Amber', hex: '#F59E0B' },
+  { name: 'Red', hex: '#EF4444' },
+  { name: 'Rose', hex: '#E11D48' },
+  { name: 'Sky', hex: '#0EA5E9' },
+  { name: 'Cyan', hex: '#0891B2' },
+  { name: 'Slate', hex: '#475569' },
+  { name: 'Blue', hex: '#2563EB' },
+  { name: 'Teal', hex: '#0D9488' },
+  { name: 'Crimson', hex: '#A01800' },
+  { name: 'Magenta', hex: '#D912E6' },
+  { name: 'Navy Blue', hex: '#13215C' },
+  { name: 'Deep Blue', hex: '#243070' },
+];
+
 export const AppShell: React.FC<AppShellProps> = ({
   menuItems,
   onReorderMenus,
@@ -83,6 +103,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSelectMenu,
   currentUser,
   currentUserLabel,
+  onUserColorChange,
   onLockScreen,
   onSignOut,
   recentMenus = [],
@@ -162,8 +183,11 @@ export const AppShell: React.FC<AppShellProps> = ({
     lastSavedBy,
     lastSavedAtUtc,
     saveGlobalSettingsToDb,
+    getDefaultText,
+    formatCopyrightLine,
   } = useTheme();
   const toast = useToast();
+  const canCustomizeTheme = currentUser ? Boolean(currentUser.canCustomizeTheme) : isAdmin;
   const isLockedForCurrentUser = userRole !== 'SuperAdmin' && lockCorporateTheme;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -563,12 +587,14 @@ export const AppShell: React.FC<AppShellProps> = ({
                 fontSize: '0.74rem',
                 fontWeight: 500,
                 color: hfTextColor,
-                opacity: 0.78,
+                opacity: 0.82,
                 marginTop: 3,
                 whiteSpace: 'nowrap',
               }}
             >
-              {isAr ? 'بوابة إدارة الموارد البشرية والرواتب' : 'UniGlobal Consultancy • UG Suite'}
+              {currentUser?.companyName && currentUser?.branchName
+                ? `${currentUser.companyName} ${getDefaultText('COPYRIGHT_SEPARATOR', '·')} ${currentUser.branchName}`
+                : getDefaultText('COMPANY_NAME', 'UniGlobal Consultancy Services W.L.L.')}
             </div>
           </div>
         </div>
@@ -809,20 +835,23 @@ export const AppShell: React.FC<AppShellProps> = ({
             </Button>
           </Tooltip>
 
-          <Tooltip
-            content={isAr ? 'تخصيص المظهر والألوان والقوائم' : 'Customize Theme, Colors & Menu Layout'}
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<SlidersHorizontal size={14} />}
-              onClick={() => setSettingsOpen(true)}
+          {/* Client CR 5.2: Colour/Theme option shown inside dashboard ONLY for permitted users */}
+          {canCustomizeTheme && (
+            <Tooltip
+              content={isAr ? 'تخصيص المظهر والألوان والقوائم' : 'Customize Theme, Colors & Menu Layout'}
+              theme="primary"
+              placement="bottom"
             >
-              <span className="ug-hide-mobile">{isAr ? 'التخصيص' : 'Customize'}</span>
-            </Button>
-          </Tooltip>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<SlidersHorizontal size={14} />}
+                onClick={() => setSettingsOpen(true)}
+              >
+                <span className="ug-hide-mobile">{isAr ? 'التخصيص' : 'Customize'}</span>
+              </Button>
+            </Tooltip>
+          )}
 
           {onSignOut && currentUser ? (
             <HeaderProfileMenu
@@ -954,13 +983,15 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
       )}
 
-      {/* UniGlobal Footer (Light Default / User Single Color / User Gradient) */}
+      {/* Dashboard Footer — 100% Loaded from dbo.SystemDefaultValues (Client CR 4.1 & 4.2) */}
       <footer className={`ug-footer ${hfClass}`} style={hfInlineStyle}>
+        <span>{formatCopyrightLine()}</span>
         <span>
-          © {new Date().getFullYear()} <strong>UniGlobal Consultancy Services W.L.L.</strong> • Engineered by{' '}
-          <strong>SaNDS Lab Middle East W.L.L.</strong>
+          {getDefaultText(
+            'DASHBOARD_VERSION_LINE',
+            'PROMPT HRMS v2.0 · Responsive & Mobile Ready · EN / AR (RTL)'
+          )}
         </span>
-        <span>Common Controls v1.0 • Responsive &amp; Mobile Ready • EN / AR (RTL)</span>
       </footer>
 
       {/* Mobile Navigation Slide-Out Drawer (<= 768px) */}
@@ -1334,6 +1365,64 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               <strong>Corporate Identity Locked:</strong> Your organization&apos;s theme &amp; layout are fixed by{' '}
               <strong>SuperAdmin</strong> in the database and apply automatically to all logged-in users.
+            </div>
+          )}
+
+          {/* Permitted User Brand Colour Picker (Client CR 5.2 — Saved per User in SQL Server) */}
+          {canCustomizeTheme && (
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 10,
+                background: 'var(--ug-surface-alt)',
+                border: '1px solid var(--ug-border-strong)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 700, fontSize: '0.86rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Palette size={15} style={{ color: 'var(--ug-primary)' }} />
+                  {isAr ? 'ألوان برومبت المعتمدة (16 لون)' : 'PROMPT Brand Colour Palette'}
+                </span>
+                <Badge variant="primary">{primaryColor.toUpperCase()}</Badge>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 7 }}>
+                {PROMPT_ERP_SWATCHES.map((sw) => {
+                  const selected = primaryColor.toLowerCase() === sw.hex.toLowerCase();
+                  return (
+                    <Tooltip key={sw.name} content={`${sw.name} (${sw.hex})`}>
+                      <button
+                        type="button"
+                        aria-label={sw.name}
+                        onClick={() => {
+                          setThemeMode('single');
+                          setPrimaryColor(sw.hex);
+                          setScrollbarColor(sw.hex);
+                          onUserColorChange?.(sw.hex);
+                        }}
+                        style={{
+                          width: 26,
+                          height: 26,
+                          borderRadius: '50%',
+                          border: 'none',
+                          background: sw.hex,
+                          cursor: 'pointer',
+                          boxShadow: selected
+                            ? `0 0 0 2px var(--ug-surface), 0 0 0 4px ${sw.hex}`
+                            : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+                        }}
+                      />
+                    </Tooltip>
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: '0.74rem', color: 'var(--ug-muted)' }}>
+                {isAr
+                  ? 'يطبق اللون المختار بعد تسجيل الدخول ويحفظ لحسابك. شاشة الدخول تستخدم اللون الافتراضي دائماً (#9E007E).'
+                  : 'Your chosen colour applies after sign-in and is saved to your user profile. Sign-in always uses #9E007E.'}
+              </span>
             </div>
           )}
 

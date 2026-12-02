@@ -1,0 +1,899 @@
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using HRMS.Application.DTOs;
+using HRMS.Application.Interfaces;
+using HRMS.Domain.Entities;
+using HRMS.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace HRMS.Infrastructure.Services;
+
+/// <summary>
+/// 100% SQL Server-driven Default Values, Live Organization Counts, Password & 3-Step Server-Masked OTP Auth,
+/// Allocated Branch Resolution, Permission-Gated User Theme, and Last-Visited Page Persistence.
+/// </summary>
+public class SystemAuthConfigService : ISystemAuthConfigService
+{
+    private readonly HrmsDbContext _db;
+    private readonly IDapperConnectionFactory _dapper;
+    private readonly ILogger<SystemAuthConfigService> _logger;
+
+    public SystemAuthConfigService(
+        HrmsDbContext db,
+        IDapperConnectionFactory dapper,
+        ILogger<SystemAuthConfigService> logger)
+    {
+        _db = db;
+        _dapper = dapper;
+        _logger = logger;
+    }
+
+    public static string HashPassword(string plain)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"PROMPT_HRMS_SALT_V2::{plain}"));
+        return Convert.ToHexString(bytes);
+    }
+
+    private static bool VerifyPassword(string plain, string storedHash)
+    {
+        if (string.IsNullOrEmpty(plain) || string.IsNullOrEmpty(storedHash)) return false;
+        var candidateHash = HashPassword(plain);
+        return string.Equals(candidateHash, storedHash, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Server-side masking per Client CR 3.1:
+    /// Staff ID -> XXXXX + last 3 characters (e.g. EMP-1012 -> XXXXX012)
+    /// </summary>
+    public static string MaskStaffId(string staffId)
+    {
+        var clean = (staffId ?? string.Empty).Trim();
+        if (clean.Length <= 3) return "XXXXX" + clean;
+        var suffix = clean[^3..];
+        return $"XXXXX{suffix}";
+    }
+
+    /// <summary>
+    /// Server-side masking per Client CR 3.1:
+    /// Registered Mobile -> XXXXX + last 3 digits (e.g. 36550456 -> XXXXX456)
+    /// </summary>
+    public static string MaskMobileLocal(string? mobile)
+    {
+        var digits = new string((mobile ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length < 3) return string.Empty;
+        return $"XXXXX{digits[^3..]}";
+    }
+
+    /// <summary>
+    /// Server-side masking per Client CR 3.1:
+    /// Email -> aj***@u******.bh
+    /// </summary>
+    public static string MaskEmail(string email)
+    {
+        var clean = (email ?? string.Empty).Trim();
+        var atIdx = clean.IndexOf('@');
+        if (atIdx <= 0 || atIdx >= clean.Length - 1) return "***@***.bh";
+
+        var local = clean[..atIdx];
+        var domainFull = clean[(atIdx + 1)..];
+        var lastDot = domainFull.LastIndexOf('.');
+        var domainName = lastDot > 0 ? domainFull[..lastDot] : domainFull;
+        var tld = lastDot > 0 ? domainFull[lastDot..] : "";
+
+        var visibleLocal = local.Length >= 2 ? local[..2] : local[..1];
+        var visibleDomain = domainName.Length >= 1 ? domainName[..1] : "u";
+        return $"{visibleLocal}***@{visibleDomain}******{tld}";
+    }
+
+    public async Task EnsureSeededAsync(CancellationToken ct = default)
+    {
+        // 1. Seed dbo.SystemDefaultValues (All Client CR 1.1, 1.4, 4.1, 4.2 keys)
+        var existingKeys = await _db.SystemDefaultValues
+            .Select(x => x.DefaultKey)
+            .ToListAsync(ct);
+        var keySet = new HashSet<string>(existingKeys, StringComparer.OrdinalIgnoreCase);
+
+        var seedDefaults = new List<SystemDefaultValue>
+        {
+            new()
+            {
+                DefaultKey = "PRODUCT_NAME",
+                ValueEn = "PROMPT HRMS",
+                ValueAr = "برومبت للموارد البشرية",
+                Category = "Branding",
+                Description = "Application product title across Sign-In, Header, and Browser Tab"
+            },
+            new()
+            {
+                DefaultKey = "PRODUCT_OWNER",
+                ValueEn = "Prompt Solutions",
+                ValueAr = "برومبت سوليوشنز",
+                Category = "Branding",
+                Description = "Product owner name in copyright line (CR 4.1 & 4.2)"
+            },
+            new()
+            {
+                DefaultKey = "COMPANY_NAME",
+                ValueEn = "UniGlobal Consultancy Services W.L.L.",
+                ValueAr = "يوني غلوبال للخدمات الاستشارية ذ.م.م.",
+                Category = "Branding",
+                Description = "Single consistent client company name everywhere (CR 4.2)"
+            },
+            new()
+            {
+                DefaultKey = "VENDOR_NAME",
+                ValueEn = "SaNDS Lab Middle East W.L.L.",
+                ValueAr = "ساندز لاب الشرق الأوسط ذ.م.م.",
+                Category = "Branding",
+                Description = "Engineering vendor name in Sign-In and Dashboard footers (CR 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "COPYRIGHT_YEAR",
+                ValueEn = "2026",
+                ValueAr = "2026",
+                Category = "Branding",
+                Description = "Copyright year in Sign-In and Dashboard footers (CR 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "COPYRIGHT_SEPARATOR",
+                ValueEn = "·",
+                ValueAr = "·",
+                Category = "Branding",
+                Description = "Consistent separator character across all copyright & subtitle lines (CR 4.2)"
+            },
+            new()
+            {
+                DefaultKey = "SUITE_VERSION_LABEL",
+                ValueEn = "UG Suite · v2.0",
+                ValueAr = "مجموعة UG · الإصدار 2.0",
+                Category = "Sign-In Left Panel",
+                Description = "Suite & version badge on Sign-In left panel (CR 1.4, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "DASHBOARD_VERSION_LINE",
+                ValueEn = "PROMPT HRMS v2.0 · Responsive & Mobile Ready · EN / AR (RTL)",
+                ValueAr = "برومبت للموارد البشرية v2.0 · متوافق مع الجوال · EN / AR",
+                Category = "Footer",
+                Description = "Right-side version line in the Dashboard footer (CR 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "SECURITY_BADGE_LINE",
+                ValueEn = "TLS 1.3 Encrypted · SQL Server 2022 Audit Ready",
+                ValueAr = "تشفير TLS 1.3 · جاهز للتدقيق على SQL Server 2022",
+                Category = "Sign-In Left Panel",
+                Description = "Security line on Sign-In left panel bottom (CR 1.4, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "FOOTER_LINKS_TEXT",
+                ValueEn = "Privacy · SLA Terms · Audit Policy",
+                ValueAr = "الخصوصية · شروط الخدمة · سياسة التدقيق",
+                Category = "Footer",
+                Description = "Footer links text on Sign-In page (CR 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "SIGNIN_HERO_EYEBROW",
+                ValueEn = "PROMPT HRMS · ENTERPRISE PEOPLE SUITE",
+                ValueAr = "برومبت للموارد البشرية · منظومة إدارة الموظفين",
+                Category = "Sign-In Left Panel",
+                Description = "Eyebrow label above Sign-In left panel headline (CR 1.4)"
+            },
+            new()
+            {
+                DefaultKey = "SIGNIN_HERO_HEADLINE",
+                ValueEn = "People, pay and attendance – in one place.",
+                ValueAr = "الموظفون والرواتب والحضور – في مكان واحد.",
+                Category = "Sign-In Left Panel",
+                Description = "Main headline on Sign-In left panel and mobile header (CR 1.4, 6.2)"
+            },
+            new()
+            {
+                DefaultKey = "SIGNIN_HERO_SUBLINE",
+                ValueEn = "Employee records, attendance, leave, payroll and self-service, in English and Arabic. Runs standalone or seamlessly inside PROMPT ERP.",
+                ValueAr = "سجلات الموظفين والحضور والإجازات والرواتب والخدمة الذاتية باللغتين العربية والإنجليزية بتكامل سلس مع نظام PROMPT ERP.",
+                Category = "Sign-In Left Panel",
+                Description = "Sub-description on desktop Sign-In left panel (CR 1.4)"
+            },
+            new()
+            {
+                DefaultKey = "DEFAULT_TIMEZONE",
+                ValueEn = "Asia/Bahrain",
+                ValueAr = "Asia/Bahrain",
+                Category = "Regional",
+                Description = "Default Time Zone for Sign-In clock & system (CR 2.1, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "DEFAULT_DATE_FORMAT",
+                ValueEn = "DD-MM-YYYY",
+                ValueAr = "DD-MM-YYYY",
+                Category = "Regional",
+                Description = "Default Date Format for Sign-In clock & system (CR 2.1, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "MOBILE_COUNTRY_CODE",
+                ValueEn = "+973",
+                ValueAr = "+973",
+                Category = "Security & OTP",
+                Description = "Mobile country dialing code for One-Time Code verification (CR 3.1, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "DEFAULT_BRAND_COLOR",
+                ValueEn = "#9E007E",
+                ValueAr = "#9E007E",
+                Category = "Branding",
+                Description = "Official PROMPT ERP Maroon brand colour (CR 1.1, 2.7, 4.1)"
+            },
+            new()
+            {
+                DefaultKey = "DEFAULT_BRAND_GRADIENT_END",
+                ValueEn = "#C84AA5",
+                ValueAr = "#C84AA5",
+                Category = "Branding",
+                Description = "Lighter gradient end colour for Sign-In left panel & mobile header (CR 1.1)"
+            },
+            new()
+            {
+                DefaultKey = "OTP_TESTING_DISPLAY_ENABLED",
+                ValueEn = "true",
+                ValueAr = "true",
+                Category = "Security & OTP",
+                Description = "true = Display generated OTP in UAT testing notice; false = Production mode (SMS Gateway / Email only, never sent to screen)"
+            }
+        };
+
+        var missingDefaults = seedDefaults.Where(d => !keySet.Contains(d.DefaultKey)).ToList();
+        if (missingDefaults.Count > 0)
+        {
+            _db.SystemDefaultValues.AddRange(missingDefaults);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        // Ensure Global UI Settings uses #9E007E if still on legacy #1B365D or #A1077E
+        var uiRow = await _db.AppUiSettings.FirstOrDefaultAsync(x => x.ScopeKey == "GLOBAL_CORPORATE", ct);
+        if (uiRow is not null && (uiRow.PrimaryColor == "#1B365D" || uiRow.PrimaryColor == "#A1077E"))
+        {
+            uiRow.ThemeMode = "single";
+            uiRow.PrimaryColor = "#9E007E";
+            uiRow.ScrollbarColor = "#9E007E";
+            uiRow.HeaderFooterColor = "#9E007E";
+            uiRow.MenuBgColor = "#9E007E";
+            await _db.SaveChangesAsync(ct);
+        }
+
+        // 2. Seed dbo.Companies, dbo.Branches, dbo.BusinessUnits (100% DB-Driven, Zero Hardcoding)
+        if (!await _db.Companies.AnyAsync(ct))
+        {
+            var c1 = new Company
+            {
+                CompanyCode = "UG-HQ",
+                CompanyName = "UniGlobal Consultancy Services W.L.L.",
+                CompanyNameAr = "يوني غلوبال للخدمات الاستشارية ذ.م.م.",
+                CrNumber = "CR-102401",
+                IsActive = true
+            };
+            var c2 = new Company
+            {
+                CompanyCode = "UG-ADV",
+                CompanyName = "UniGlobal Advisory & Payroll W.L.L.",
+                CompanyNameAr = "يوني غلوبال للاستشارات والرواتب ذ.م.م.",
+                CrNumber = "CR-108840",
+                IsActive = true
+            };
+            var c3 = new Company
+            {
+                CompanyCode = "UG-OUT",
+                CompanyName = "UniGlobal Outsourcing Services W.L.L.",
+                CompanyNameAr = "يوني غلوبال لخدمات التعهيد ذ.م.م.",
+                CrNumber = "CR-114205",
+                IsActive = true
+            };
+            var c4 = new Company
+            {
+                CompanyCode = "UG-TRN",
+                CompanyName = "UniGlobal Executive Training W.L.L.",
+                CompanyNameAr = "يوني غلوبال للتدريب التنفيذي ذ.م.م.",
+                CrNumber = "CR-119510",
+                IsActive = true
+            };
+
+            _db.Companies.AddRange(c1, c2, c3, c4);
+            await _db.SaveChangesAsync(ct);
+
+            var bHqManama = new Branch
+            {
+                CompanyId = c1.Id,
+                BranchCode = "BR-MANAMA-HQ",
+                BranchName = "HQ Manama",
+                BranchNameAr = "المقر الرئيسي - المنامة",
+                City = "Manama",
+                IsHeadOffice = true,
+                IsActive = true
+            };
+            var bSeef = new Branch
+            {
+                CompanyId = c1.Id,
+                BranchCode = "BR-SEEF",
+                BranchName = "Seef Branch",
+                BranchNameAr = "فرع السيف",
+                City = "Seef District",
+                IsHeadOffice = false,
+                IsActive = true
+            };
+            var bMuharraq = new Branch
+            {
+                CompanyId = c2.Id,
+                BranchCode = "BR-MUHARRAQ",
+                BranchName = "Muharraq Branch",
+                BranchNameAr = "فرع المحرق",
+                City = "Muharraq",
+                IsHeadOffice = false,
+                IsActive = true
+            };
+            var bRiffa = new Branch
+            {
+                CompanyId = c3.Id,
+                BranchCode = "BR-RIFFA",
+                BranchName = "Riffa Operations Branch",
+                BranchNameAr = "فرع عمليات الرفاع",
+                City = "Riffa",
+                IsHeadOffice = false,
+                IsActive = true
+            };
+            var bDiplomatic = new Branch
+            {
+                CompanyId = c4.Id,
+                BranchCode = "BR-DIPLOMATIC",
+                BranchName = "Diplomatic Area Center",
+                BranchNameAr = "مركز المنطقة الدبلوماسية",
+                City = "Diplomatic Area",
+                IsHeadOffice = false,
+                IsActive = true
+            };
+
+            _db.Branches.AddRange(bHqManama, bSeef, bMuharraq, bRiffa, bDiplomatic);
+
+            _db.BusinessUnits.AddRange(
+                new BusinessUnit { CompanyId = c1.Id, UnitCode = "BU-01", UnitName = "Enterprise Consulting", UnitNameAr = "الاستشارات المؤسسية", IsActive = true },
+                new BusinessUnit { CompanyId = c1.Id, UnitCode = "BU-02", UnitName = "Finance & WPS Payroll", UnitNameAr = "المالية ومسير الرواتب", IsActive = true },
+                new BusinessUnit { CompanyId = c2.Id, UnitCode = "BU-03", UnitName = "HR & Statutory Compliance", UnitNameAr = "الموارد البشرية والامتثال", IsActive = true },
+                new BusinessUnit { CompanyId = c3.Id, UnitCode = "BU-04", UnitName = "Managed Workforce Operations", UnitNameAr = "عمليات القوى العاملة", IsActive = true },
+                new BusinessUnit { CompanyId = c4.Id, UnitCode = "BU-05", UnitName = "Digital & ERP Solutions", UnitNameAr = "الحلول الرقمية و ERP", IsActive = true }
+            );
+            await _db.SaveChangesAsync(ct);
+
+            // 3. Seed dbo.AppUsers & dbo.UserBranchAllocations covering all Client UAT cases!
+            var defaultPwHash = HashPassword("Prompt@2026");
+
+            var uAdmin = new AppUser
+            {
+                StaffId = "ADMIN-01",
+                Email = "ajit@uniglobal.bh",
+                MobileNumber = "39440100",
+                DisplayName = "Ajit Kumar",
+                DisplayNameAr = "أجيت كومار",
+                Role = "SuperAdmin",
+                RoleTitle = "System SuperAdmin",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = true,
+                PreferredColorHex = "#9E007E",
+                LastVisitedMenuId = "dashboard",
+                IsActive = true
+            };
+            var uHr = new AppUser
+            {
+                StaffId = "HR-102",
+                Email = "amina@uniglobal.bh",
+                MobileNumber = "39112233",
+                DisplayName = "Amina Al-Bahrani",
+                DisplayNameAr = "أمينة البحراني",
+                Role = "HRManager",
+                RoleTitle = "Group HR Manager",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = true,
+                PreferredColorHex = "#9E007E",
+                LastVisitedMenuId = "emp-directory",
+                IsActive = true
+            };
+            var uPayroll = new AppUser
+            {
+                StaffId = "PAY-204",
+                Email = "khalid@uniglobal.bh",
+                MobileNumber = "39887766",
+                DisplayName = "Khalid Mansoor",
+                DisplayNameAr = "خالد منصور",
+                Role = "PayrollManager",
+                RoleTitle = "Payroll & EOSB Specialist",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = false, // Tests CR 5.2 (No colour picker permission)
+                LastVisitedMenuId = "pay-run",
+                IsActive = true
+            };
+            var uSingleBranchEmp = new AppUser
+            {
+                StaffId = "EMP-1012",
+                Email = "fatima@uniglobal.bh",
+                MobileNumber = "36550456",
+                DisplayName = "Fatima Hassan",
+                DisplayNameAr = "فاطمة حسن",
+                Role = "Employee",
+                RoleTitle = "Senior Analyst",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = false, // Tests CR 5.2 (No colour picker permission)
+                LastVisitedMenuId = "dashboard",
+                IsActive = true
+            };
+            var uNoMobileEmp = new AppUser
+            {
+                StaffId = "EMP-1015",
+                Email = "yusuf@uniglobal.bh",
+                MobileNumber = null, // Tests CR 3.1.6 (No registered mobile on staff record)
+                DisplayName = "Yusuf Al-Doseri",
+                DisplayNameAr = "يوسف الدوسري",
+                Role = "Employee",
+                RoleTitle = "Operations Coordinator",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = false,
+                LastVisitedMenuId = "dashboard",
+                IsActive = true
+            };
+            var uNoBranchEmp = new AppUser
+            {
+                StaffId = "EMP-1099",
+                Email = "sara@uniglobal.bh",
+                MobileNumber = "37770890",
+                DisplayName = "Sara Al-Khalifa",
+                DisplayNameAr = "سارة آل خليفة",
+                Role = "Employee",
+                RoleTitle = "Associate Consultant",
+                PasswordHash = defaultPwHash,
+                CanCustomizeTheme = false,
+                LastVisitedMenuId = "dashboard",
+                IsActive = true
+            };
+
+            _db.AppUsers.AddRange(uAdmin, uHr, uPayroll, uSingleBranchEmp, uNoMobileEmp, uNoBranchEmp);
+            await _db.SaveChangesAsync(ct);
+
+            // Allocations:
+            // ADMIN-01 -> 3 branches (HQ Manama, Seef Branch, Muharraq Branch) matching Mobile Screen 5!
+            // HR-102   -> 2 branches (HQ Manama, Riffa Operations)
+            // PAY-204  -> 2 branches (HQ Manama, Muharraq Branch)
+            // EMP-1012 -> 1 branch ONLY (HQ Manama) -> Auto-selected & skips Select Branch screen (CR 5.1.2)!
+            // EMP-1015 -> 1 branch ONLY (Seef Branch)
+            // EMP-1099 -> 0 branches -> Blocked with administrator message (CR 5.1.4)!
+            _db.UserBranchAllocations.AddRange(
+                new UserBranchAllocation { UserId = uAdmin.Id, BranchId = bHqManama.Id, IsDefault = true },
+                new UserBranchAllocation { UserId = uAdmin.Id, BranchId = bSeef.Id, IsDefault = false },
+                new UserBranchAllocation { UserId = uAdmin.Id, BranchId = bMuharraq.Id, IsDefault = false },
+
+                new UserBranchAllocation { UserId = uHr.Id, BranchId = bHqManama.Id, IsDefault = true },
+                new UserBranchAllocation { UserId = uHr.Id, BranchId = bRiffa.Id, IsDefault = false },
+
+                new UserBranchAllocation { UserId = uPayroll.Id, BranchId = bHqManama.Id, IsDefault = true },
+                new UserBranchAllocation { UserId = uPayroll.Id, BranchId = bMuharraq.Id, IsDefault = false },
+
+                new UserBranchAllocation { UserId = uSingleBranchEmp.Id, BranchId = bHqManama.Id, IsDefault = true },
+                new UserBranchAllocation { UserId = uNoMobileEmp.Id, BranchId = bSeef.Id, IsDefault = true }
+            );
+            await _db.SaveChangesAsync(ct);
+        }
+    }
+
+    public async Task<PublicBootstrapConfigDto> GetPublicBootstrapConfigAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var rows = await conn.QueryAsync<SystemDefaultValue>(
+            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues"
+        );
+
+        var dict = new Dictionary<string, SystemDefaultValueDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in rows)
+        {
+            dict[r.DefaultKey] = new SystemDefaultValueDto
+            {
+                Key = r.DefaultKey,
+                ValueEn = r.ValueEn,
+                ValueAr = r.ValueAr,
+                Category = r.Category,
+                Description = r.Description
+            };
+        }
+
+        var counts = await conn.QueryFirstOrDefaultAsync<LiveSystemCountsDto>(@"
+            SELECT
+                (SELECT COUNT(*) FROM dbo.Companies WHERE IsActive = 1) AS ActiveCompanies,
+                (SELECT COUNT(*) FROM dbo.Branches WHERE IsActive = 1) AS ActiveBranches,
+                (SELECT COUNT(*) FROM dbo.BusinessUnits WHERE IsActive = 1) AS ActiveBusinessUnits,
+                (SELECT COUNT(*) FROM dbo.AppUsers WHERE IsActive = 1) AS ActiveUsers
+        ") ?? new LiveSystemCountsDto();
+
+        return new PublicBootstrapConfigDto
+        {
+            Defaults = dict,
+            Counts = counts
+        };
+    }
+
+    public async Task<List<SystemDefaultValueDto>> GetAllDefaultValuesAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var rows = await conn.QueryAsync<SystemDefaultValue>(
+            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues ORDER BY Category, DefaultKey"
+        );
+        return rows.Select(r => new SystemDefaultValueDto
+        {
+            Key = r.DefaultKey,
+            ValueEn = r.ValueEn,
+            ValueAr = r.ValueAr,
+            Category = r.Category,
+            Description = r.Description
+        }).ToList();
+    }
+
+    public async Task<List<SystemDefaultValueDto>> SaveDefaultValuesAsync(
+        List<SystemDefaultValueDto> items,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var allEntities = await _db.SystemDefaultValues.ToListAsync(ct);
+        var map = allEntities.ToDictionary(x => x.DefaultKey, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dto in items)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Key)) continue;
+            if (map.TryGetValue(dto.Key.Trim(), out var existing))
+            {
+                existing.ValueEn = dto.ValueEn ?? string.Empty;
+                existing.ValueAr = string.IsNullOrWhiteSpace(dto.ValueAr) ? (dto.ValueEn ?? string.Empty) : dto.ValueAr;
+                if (!string.IsNullOrWhiteSpace(dto.Category)) existing.Category = dto.Category;
+                if (!string.IsNullOrWhiteSpace(dto.Description)) existing.Description = dto.Description;
+                existing.UpdatedBy = updatedBy;
+                existing.UpdatedAtUtc = DateTime.UtcNow;
+            }
+            else
+            {
+                _db.SystemDefaultValues.Add(new SystemDefaultValue
+                {
+                    DefaultKey = dto.Key.Trim(),
+                    ValueEn = dto.ValueEn ?? string.Empty,
+                    ValueAr = string.IsNullOrWhiteSpace(dto.ValueAr) ? (dto.ValueEn ?? string.Empty) : dto.ValueAr,
+                    Category = string.IsNullOrWhiteSpace(dto.Category) ? "General" : dto.Category,
+                    Description = dto.Description ?? string.Empty,
+                    UpdatedBy = updatedBy,
+                    UpdatedAtUtc = DateTime.UtcNow
+                });
+            }
+        }
+
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetAllDefaultValuesAsync(ct);
+    }
+
+    public async Task<List<BranchOverviewItemDto>> GetBranchesOverviewAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var rows = await conn.QueryAsync<BranchOverviewItemDto>(@"
+            SELECT
+                b.Id AS BranchId,
+                b.BranchCode,
+                b.BranchName,
+                b.BranchNameAr,
+                b.City,
+                b.IsHeadOffice,
+                b.IsActive,
+                c.Id AS CompanyId,
+                c.CompanyName,
+                c.CrNumber,
+                (SELECT COUNT(*) FROM dbo.UserBranchAllocations uba WHERE uba.BranchId = b.Id) AS AllocatedStaffCount
+            FROM dbo.Branches b
+            INNER JOIN dbo.Companies c ON c.Id = b.CompanyId
+            ORDER BY c.Id, b.IsHeadOffice DESC, b.BranchName
+        ");
+        return rows.ToList();
+    }
+
+    private async Task<List<AllocatedBranchDto>> LoadAllocatedBranchesForUserAsync(int userDbId)
+    {
+        using var conn = _dapper.CreateConnection();
+        var branches = await conn.QueryAsync<AllocatedBranchDto>(@"
+            SELECT
+                b.Id AS BranchId,
+                b.BranchCode,
+                b.BranchName,
+                b.BranchNameAr,
+                b.City,
+                b.IsHeadOffice,
+                uba.IsDefault,
+                c.Id AS CompanyId,
+                c.CompanyCode,
+                c.CompanyName,
+                c.CompanyNameAr
+            FROM dbo.UserBranchAllocations uba
+            INNER JOIN dbo.Branches b ON b.Id = uba.BranchId AND b.IsActive = 1
+            INNER JOIN dbo.Companies c ON c.Id = b.CompanyId AND c.IsActive = 1
+            WHERE uba.UserId = @UserId
+            ORDER BY uba.IsDefault DESC, b.IsHeadOffice DESC, b.BranchName
+        ", new { UserId = userDbId });
+
+        return branches.ToList();
+    }
+
+    private async Task<AuthenticatedUserDto> BuildAuthenticatedUserDtoAsync(AppUser user)
+    {
+        var allocated = await LoadAllocatedBranchesForUserAsync(user.Id);
+        return new AuthenticatedUserDto
+        {
+            UserDbId = user.Id,
+            UserId = user.StaffId,
+            Email = user.Email,
+            DisplayName = user.DisplayName,
+            DisplayNameAr = string.IsNullOrWhiteSpace(user.DisplayNameAr) ? user.DisplayName : user.DisplayNameAr,
+            Role = user.Role,
+            RoleTitle = user.RoleTitle,
+            CanCustomizeTheme = user.CanCustomizeTheme,
+            PreferredColorHex = user.PreferredColorHex,
+            PreferredBranchId = user.PreferredBranchId,
+            LastVisitedMenuId = user.LastVisitedMenuId,
+            AllocatedBranches = allocated
+        };
+    }
+
+    private async Task<AppUser?> FindUserByIdentifierAsync(string identifier, CancellationToken ct)
+    {
+        var clean = (identifier ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(clean)) return null;
+
+        return await _db.AppUsers
+            .FirstOrDefaultAsync(
+                u => u.IsActive && (u.StaffId == clean || u.Email == clean),
+                ct
+            );
+    }
+
+    public async Task<AuthenticatedUserDto?> AuthenticatePasswordAsync(
+        string identifier,
+        string password,
+        CancellationToken ct = default)
+    {
+        var user = await FindUserByIdentifierAsync(identifier, ct);
+        if (user is null) return null;
+        if (!VerifyPassword(password, user.PasswordHash)) return null;
+
+        return await BuildAuthenticatedUserDtoAsync(user);
+    }
+
+    public async Task<AuthenticatedUserDto?> GetAuthenticatedUserProfileAsync(
+        string staffId,
+        CancellationToken ct = default)
+    {
+        var user = await FindUserByIdentifierAsync(staffId, ct);
+        if (user is null) return null;
+        return await BuildAuthenticatedUserDtoAsync(user);
+    }
+
+    public async Task<OtpIdentifyResponseDto?> IdentifyForOtpAsync(
+        string identifier,
+        CancellationToken ct = default)
+    {
+        var user = await FindUserByIdentifierAsync(identifier, ct);
+        if (user is null) return null;
+
+        var countryCodeRow = await _db.SystemDefaultValues
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.DefaultKey == "MOBILE_COUNTRY_CODE", ct);
+        var countryCode = string.IsNullOrWhiteSpace(countryCodeRow?.ValueEn) ? "+973" : countryCodeRow!.ValueEn.Trim();
+
+        var maskedMobile = MaskMobileLocal(user.MobileNumber);
+        var hasMobile = !string.IsNullOrEmpty(maskedMobile);
+
+        var lookupToken = $"LKP-{Guid.NewGuid():N}";
+        _db.UserOtpChallenges.Add(new UserOtpChallenge
+        {
+            UserId = user.Id,
+            ChallengeToken = lookupToken,
+            OtpCode = "PENDING",
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+            IsUsed = false,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+
+        return new OtpIdentifyResponseDto
+        {
+            LookupToken = lookupToken,
+            MaskedStaffId = MaskStaffId(user.StaffId),
+            MaskedMobile = hasMobile ? maskedMobile : "Not registered",
+            MobileCountryCode = countryCode,
+            MaskedEmail = MaskEmail(user.Email),
+            HasRegisteredMobile = hasMobile,
+            MissingMobileMessage = hasMobile
+                ? null
+                : "No mobile number is registered on your staff record. Please contact HR or use Password sign-in."
+        };
+    }
+
+    public async Task<OtpSendResponseDto> SendOtpChallengeAsync(
+        string lookupToken,
+        CancellationToken ct = default)
+    {
+        var cleanToken = (lookupToken ?? string.Empty).Trim();
+        var lookup = await _db.UserOtpChallenges
+            .FirstOrDefaultAsync(x => x.ChallengeToken == cleanToken && !x.IsUsed && x.ExpiresAtUtc > DateTime.UtcNow, ct)
+            ?? throw new InvalidOperationException("Session expired. Please enter your Staff ID again.");
+
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == lookup.UserId && u.IsActive, ct)
+            ?? throw new InvalidOperationException("Staff account not found.");
+
+        var maskedMobile = MaskMobileLocal(user.MobileNumber);
+        if (string.IsNullOrEmpty(maskedMobile))
+        {
+            throw new InvalidOperationException("No mobile number is registered on your staff record. Please contact HR or use Password sign-in.");
+        }
+
+        var countryCodeRow = await _db.SystemDefaultValues
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.DefaultKey == "MOBILE_COUNTRY_CODE", ct);
+        var countryCode = string.IsNullOrWhiteSpace(countryCodeRow?.ValueEn) ? "+973" : countryCodeRow!.ValueEn.Trim();
+
+        var testingFlagRow = await _db.SystemDefaultValues
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.DefaultKey == "OTP_TESTING_DISPLAY_ENABLED", ct);
+        var showTestingOtp = string.Equals(testingFlagRow?.ValueEn?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
+        var challengeToken = $"OTP-{Guid.NewGuid():N}";
+
+        // Keep lookup reusable for "Resend code" while creating a fresh active OTP challenge
+        _db.UserOtpChallenges.Add(new UserOtpChallenge
+        {
+            UserId = user.Id,
+            ChallengeToken = challengeToken,
+            OtpCode = otpCode,
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5),
+            IsUsed = false,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation(
+            "PROMPT HRMS OTP generated for Staff {MaskedStaff} ({Destination}): [OTP stored in dbo.UserOtpChallenges]",
+            MaskStaffId(user.StaffId),
+            $"{countryCode} {maskedMobile}"
+        );
+
+        return new OtpSendResponseDto
+        {
+            ChallengeToken = challengeToken,
+            MaskedDestination = $"{countryCode} {maskedMobile}",
+            ExpiresInSeconds = 300,
+            ResendCooldownSeconds = 30,
+            DeliveryChannel = "SMS / Registered Email",
+            TestingOtpCode = showTestingOtp ? otpCode : null
+        };
+    }
+
+    public async Task<AuthenticatedUserDto?> VerifyOtpChallengeAsync(
+        string challengeToken,
+        string otpCode,
+        CancellationToken ct = default)
+    {
+        var cleanToken = (challengeToken ?? string.Empty).Trim();
+        var cleanCode = new string((otpCode ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (string.IsNullOrEmpty(cleanToken) || cleanCode.Length != 6) return null;
+
+        var challenge = await _db.UserOtpChallenges
+            .FirstOrDefaultAsync(x => x.ChallengeToken == cleanToken && !x.IsUsed && x.ExpiresAtUtc > DateTime.UtcNow, ct);
+        if (challenge is null) return null;
+
+        challenge.AttemptCount += 1;
+        if (challenge.AttemptCount > 5)
+        {
+            challenge.IsUsed = true;
+            await _db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        if (!string.Equals(challenge.OtpCode, cleanCode, StringComparison.Ordinal))
+        {
+            await _db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        challenge.IsUsed = true;
+        await _db.SaveChangesAsync(ct);
+
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == challenge.UserId && u.IsActive, ct);
+        if (user is null) return null;
+
+        return await BuildAuthenticatedUserDtoAsync(user);
+    }
+
+    public async Task<bool> UpdateUserPreferencesAsync(
+        string staffId,
+        UserSessionPreferencesUpdateDto dto,
+        CancellationToken ct = default)
+    {
+        var user = await FindUserByIdentifierAsync(staffId, ct);
+        if (user is null) return false;
+
+        if (!string.IsNullOrWhiteSpace(dto.LastVisitedMenuId))
+        {
+            user.LastVisitedMenuId = dto.LastVisitedMenuId.Trim();
+        }
+        if (dto.PreferredBranchId.HasValue)
+        {
+            user.PreferredBranchId = dto.PreferredBranchId.Value > 0 ? dto.PreferredBranchId.Value : null;
+        }
+        if (dto.PreferredColorHex is not null && user.CanCustomizeTheme)
+        {
+            user.PreferredColorHex = string.IsNullOrWhiteSpace(dto.PreferredColorHex)
+                ? null
+                : dto.PreferredColorHex.Trim();
+        }
+
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> ChangeUserPasswordAsync(
+        string staffId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6) return false;
+        var user = await FindUserByIdentifierAsync(staffId, ct);
+        if (user is null) return false;
+        if (!VerifyPassword(currentPassword, user.PasswordHash)) return false;
+
+        user.PasswordHash = HashPassword(newPassword);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(user.StaffId, ct);
+        return true;
+    }
+
+    public async Task<bool> ResetPasswordWithOtpAsync(
+        string challengeToken,
+        string otpCode,
+        string newPassword,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6) return false;
+        var verifiedUser = await VerifyOtpChallengeAsync(challengeToken, otpCode, ct);
+        if (verifiedUser is null) return false;
+
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == verifiedUser.UserDbId && u.IsActive, ct);
+        if (user is null) return false;
+
+        user.PasswordHash = HashPassword(newPassword);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(user.StaffId, ct);
+        return true;
+    }
+
+    public async Task<bool> ResetUserPasswordDirectAsync(
+        string identifier,
+        string newPassword,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6) return false;
+        var user = await FindUserByIdentifierAsync(identifier, ct);
+        if (user is null) return false;
+
+        user.PasswordHash = HashPassword(newPassword);
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(user.StaffId, ct);
+        return true;
+    }
+}

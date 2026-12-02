@@ -22,13 +22,16 @@ import {
   SelectControl,
   SwitchToggle,
   Tabs,
+  TextInput,
   useTheme,
   useToast,
 } from '@controls';
 import {
+  Building2,
   Calendar,
   Clock,
   Coins,
+  Database,
   Globe2,
   Lock,
   RotateCcw,
@@ -36,6 +39,13 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import {
+  BranchOverviewItem,
+  fetchAllDefaultValues,
+  fetchBranchesOverview,
+  saveAllDefaultValues,
+  SystemDefaultValueItem,
+} from '../services/authConfigApi';
 
 interface SamplePayrollPreviewRow {
   id: number;
@@ -92,6 +102,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     lastSavedBy,
     lastSavedAtUtc,
     saveGlobalSettingsToDb,
+    refreshPublicConfig,
   } = useTheme();
   const toast = useToast();
   const isAr = language === 'ar';
@@ -99,6 +110,40 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [now, setNow] = useState<Date>(() => new Date());
   const [sandboxDate, setSandboxDate] = useState<string>(() => todayIso());
   const [sandboxAmount, setSandboxAmount] = useState<string>('1250.500');
+  const [defaultRows, setDefaultRows] = useState<SystemDefaultValueItem[]>([]);
+  const [savingDefaults, setSavingDefaults] = useState<boolean>(false);
+  const [branchRows, setBranchRows] = useState<BranchOverviewItem[]>([]);
+
+  useEffect(() => {
+    fetchAllDefaultValues()
+      .then((rows) => setDefaultRows(rows))
+      .catch(() => {});
+    fetchBranchesOverview()
+      .then((rows) => setBranchRows(rows))
+      .catch(() => {});
+  }, []);
+
+  const handleSaveDefaultValuesTable = async () => {
+    setSavingDefaults(true);
+    try {
+      const saved = await saveAllDefaultValues(defaultRows, 'SuperAdmin', userRole);
+      setDefaultRows(saved);
+      await refreshPublicConfig();
+      toast.success(
+        isAr ? 'تم حفظ جدول القيم الافتراضية' : 'Default Values Table Saved to SQL Server',
+        isAr
+          ? 'تم تحديث جميع الشاشات فوراً بدون أي تعديل برمجي.'
+          : 'Updated dbo.SystemDefaultValues — all screens now reflect the updated values immediately.'
+      );
+    } catch (err) {
+      toast.danger(
+        'Unable to Save Default Values',
+        err instanceof Error ? err.message : 'Ensure you are signed in as SuperAdmin.'
+      );
+    } finally {
+      setSavingDefaults(false);
+    }
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -839,6 +884,145 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                         },
                       },
                     ]}
+                  />
+                </div>
+              ),
+            },
+            {
+              id: 'db-default-values',
+              label: isAr ? '5. جدول القيم الافتراضية (DB)' : '5. Default Values Table (DB)',
+              content: (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Database size={18} style={{ color: 'var(--ug-primary)' }} />
+                      <div>
+                        <strong style={{ fontSize: '0.96rem' }}>
+                          {isAr
+                            ? 'جدول القيم الافتراضية في قاعدة البيانات (dbo.SystemDefaultValues)'
+                            : 'SQL Server Default Values Table (dbo.SystemDefaultValues — Zero Hardcoding)'}
+                        </strong>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
+                          {isAr
+                            ? 'تعديل أي قيمة هنا يحدث شاشة الدخول والترويسة والتذييل فوراً بدون تعديل الكود.'
+                            : 'Changing any value here updates Sign-In, Header, Lock Screen, and Footers live with zero code changes (Client CR 1.4, 4.1, 4.2).'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {userRole === 'SuperAdmin' && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={savingDefaults}
+                        icon={<Save size={14} />}
+                        onClick={handleSaveDefaultValuesTable}
+                      >
+                        {savingDefaults ? 'Saving...' : 'Save Default Values to SQL Server'}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {defaultRows.map((row, idx) => (
+                      <div
+                        key={row.key}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: 10,
+                          background: 'var(--ug-surface-alt)',
+                          border: '1px solid var(--ug-border)',
+                          display: 'grid',
+                          gridTemplateColumns: 'minmax(200px, 0.9fr) minmax(220px, 1.1fr) minmax(220px, 1.1fr)',
+                          gap: 12,
+                          alignItems: 'center',
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <code style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--ug-primary)' }}>
+                              {row.key}
+                            </code>
+                            <Badge variant="info">{row.category}</Badge>
+                          </div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)', marginTop: 3 }}>
+                            {row.description}
+                          </div>
+                        </div>
+
+                        <TextInput
+                          label="English Value"
+                          disabled={userRole !== 'SuperAdmin'}
+                          value={row.valueEn}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDefaultRows((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, valueEn: val } : item))
+                            );
+                          }}
+                        />
+
+                        <TextInput
+                          label="Arabic Value (العربية)"
+                          disabled={userRole !== 'SuperAdmin'}
+                          value={row.valueAr}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDefaultRows((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, valueAr: val } : item))
+                            );
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              id: 'db-branches',
+              label: isAr ? '6. الشركات والفروع (DB)' : '6. Companies & Branches (DB)',
+              content: (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <Alert variant="info" title={isAr ? 'الفروع من قاعدة البيانات فقط' : '100% SQL Server Driven Branches (dbo.Companies & dbo.Branches)'}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Building2 size={16} />
+                      <span>
+                        All post-sign-in branch selections and header labels read directly from{' '}
+                        <code>dbo.Companies</code>, <code>dbo.Branches</code>, and{' '}
+                        <code>dbo.UserBranchAllocations</code> — zero hardcoded branches in UI code (Client CR 2.5 &amp; 5.1).
+                      </span>
+                    </div>
+                  </Alert>
+
+                  <DataTable
+                    title="SQL Server Active Companies & Branches"
+                    columns={[
+                      { key: 'branchCode', header: 'Branch Code', sortable: true },
+                      { key: 'companyName', header: 'Company Name', sortable: true },
+                      { key: 'crNumber', header: 'Company CR', sortable: true },
+                      { key: 'branchName', header: 'Branch Name', sortable: true },
+                      { key: 'city', header: 'City', sortable: true },
+                      {
+                        key: 'isHeadOffice',
+                        header: 'Type',
+                        render: (r) =>
+                          r.isHeadOffice ? (
+                            <Badge variant="primary">Head Office</Badge>
+                          ) : (
+                            <Badge variant="info">Branch</Badge>
+                          ),
+                      },
+                      {
+                        key: 'allocatedStaffCount',
+                        header: 'Allocated Users',
+                        align: 'end',
+                        sortable: true,
+                      },
+                    ] as DataColumn<BranchOverviewItem & { id: number }>[]}
+                    data={branchRows.map((b) => ({ ...b, id: b.branchId }))}
+                    pageSize={10}
                   />
                 </div>
               ),

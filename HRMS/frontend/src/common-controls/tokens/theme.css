@@ -5,16 +5,16 @@
    ========================================================================== */
 
 :root {
-  /* UniGlobal Logo Brand & Light Default Tokens (Navy #1B365D + Crimson #B31B34) */
-  --ug-primary: #1B365D;
-  --ug-primary-hover: #142847;
-  --ug-primary-soft: rgba(27, 54, 93, 0.08);
+  /* PROMPT ERP Official Brand Maroon (#9E007E) & Light Default Tokens */
+  --ug-primary: #9E007E;
+  --ug-primary-hover: #820068;
+  --ug-primary-soft: rgba(158, 0, 126, 0.09);
   --ug-accent: #B31B34;
   --ug-accent-soft: rgba(179, 27, 52, 0.1);
   --ug-amber: #d97706;
 
   /* Gradient Token (used when themeMode === 'gradient') */
-  --ug-gradient: linear-gradient(135deg, #1B365D 0%, #B31B34 100%);
+  --ug-gradient: linear-gradient(135deg, #9E007E 0%, #C84AA5 100%);
   --ug-active-bg: var(--ug-primary);
 
   /* Light Surfaces (UniGlobal Light Default) */
@@ -1516,8 +1516,8 @@ body {
 }
 
 /* ==========================================================================
-   PROMPT HRMS — Interactive Login Experience (3 Client-Inspired Styles)
-   Default Brand Accent: #A1077E (Prompt Maroon) + 16 PROMPT Swatches
+   PROMPT HRMS — Approved Production Sign-In (Studio Split + Mobile First-Screen)
+   Official Brand Colour: #9E007E -> #C84AA5 (Client CR 1.1 – 6.2)
    ========================================================================== */
 @keyframes ug-login-bar-slide {
   0% { transform: translateX(-100%); }
@@ -1525,15 +1525,10 @@ body {
   100% { transform: translateX(250%); }
 }
 
-@keyframes ug-login-float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
-}
-
 @keyframes ug-login-fade-up {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -1543,104 +1538,46 @@ body {
 
 .ug-login-scope {
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--ug-bg);
+  background: var(--ug-surface);
   color: var(--ug-text);
   position: relative;
   overflow-x: clip;
 }
 
 .ug-login-scope .ug-input {
-  min-height: 44px;
-  border-radius: 10px;
+  min-height: 48px;
+  border-radius: 12px;
   font-size: 0.98rem;
 }
 
-.ug-login-scope .ug-select-trigger {
-  min-height: 44px;
-  border-radius: 10px;
-}
-
 .ug-login-scope .ug-btn-lg {
-  min-height: 48px;
-  border-radius: 10px;
+  min-height: 52px;
+  border-radius: 12px;
   font-weight: 700;
+  font-size: 1.02rem;
 }
 
-.ug-login-switcher-bar {
-  position: sticky;
-  top: 0;
-  z-index: 65;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--ug-border);
-  padding: 8px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.ug-login-scope.is-dark .ug-login-switcher-bar {
-  background: rgba(18, 24, 32, 0.92);
-}
-
-.ug-login-concept-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--ug-surface-alt);
-  border: 1px solid var(--ug-border);
-  padding: 4px;
-  border-radius: 999px;
-  flex-wrap: wrap;
-}
-
-.ug-login-concept-pill {
-  border: none;
-  background: transparent;
-  color: var(--ug-text-secondary);
-  font-family: var(--ug-font);
-  font-size: 0.889rem;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 999px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: all var(--ug-transition);
-}
-
-.ug-login-concept-pill:hover {
-  color: var(--ug-primary);
-}
-
-.ug-login-concept-pill.active {
-  background: var(--ug-primary);
-  color: #ffffff;
-  box-shadow: 0 4px 12px var(--ug-primary-soft);
-}
-
-/* Concept 1: Studio Split Layout */
+/* Studio Split Desktop Grid */
 .ug-login-studio-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(440px, 1.12fr) minmax(380px, 0.88fr);
-  min-height: calc(100vh - 55px);
+  grid-template-columns: minmax(420px, 1.05fr) minmax(380px, 0.95fr);
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .ug-login-studio-hero {
   position: relative;
   overflow: hidden;
-  padding: 44px 52px;
+  padding: 40px 48px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
+  gap: 28px;
   color: #ffffff;
 }
 
@@ -1650,7 +1587,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
+  gap: 20px;
+}
+
+.ug-login-hero-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .ug-login-hero-chip {
@@ -1659,85 +1602,52 @@ body {
   gap: 6px;
   padding: 7px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
-  font-size: 0.889rem;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.18s ease;
+  white-space: nowrap;
+  transition: all 0.16s ease;
 }
 
 .ug-login-hero-chip:hover,
 .ug-login-hero-chip.active {
   background: #ffffff;
-  color: var(--ug-primary);
+  color: #9E007E;
   border-color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
 }
 
-/* Concept 2: Horizon Radial-Dot Workspace Portal */
-.ug-login-horizon-dots {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background-image: radial-gradient(var(--ug-border-strong) 1.25px, transparent 1.25px);
-  background-size: 22px 22px;
+/* Segmented Password | One-Time Code Tabs */
+.ug-login-seg-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f4f8;
+  border: 1px solid rgba(145, 158, 171, 0.2);
 }
 
-.ug-login-module-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 122px;
-  padding: 14px 10px;
-  border-radius: 14px;
-  border: 1px solid var(--ug-border);
-  background: var(--ug-surface);
-  color: var(--ug-text);
-  font-size: 0.852rem;
-  font-weight: 600;
+.ug-login-seg-tab {
+  min-height: 40px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #637381;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.18s ease;
-  text-align: center;
+  transition: all 0.16s ease;
 }
 
-.ug-login-module-tile:hover,
-.ug-login-module-tile.active {
-  border-color: var(--ug-primary);
-  box-shadow: 0 10px 24px -8px var(--ug-primary-soft);
-  transform: translateY(-3px);
-}
-
-.ug-login-module-tile-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--ug-primary-soft);
+.ug-login-seg-tab.active {
+  background: #ffffff;
   color: var(--ug-primary);
-  display: grid;
-  place-items: center;
-  transition: all 0.18s ease;
-}
-
-.ug-login-module-tile.active .ug-login-module-tile-icon {
-  background: var(--ug-primary);
-  color: #ffffff;
-}
-
-/* Concept 3: Nocturne & Pulse Executive Grid Cockpit */
-.ug-login-nocturne-wrap {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(440px, 1.15fr) minmax(380px, 0.85fr);
-  min-height: calc(100vh - 55px);
-  background-image:
-    linear-gradient(var(--ug-border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--ug-border) 1px, transparent 1px);
-  background-size: 60px 60px;
-  position: relative;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
 }
 
 /* 6-Digit Interactive OTP Inputs */
@@ -1764,60 +1674,78 @@ body {
 
 .ug-login-otp-input:focus {
   border-color: var(--ug-primary);
-  box-shadow: 0 0 0 4px var(--ug-primary-soft);
-  transform: translateY(-1px);
-}
-
-.ug-login-role-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ug-border);
-  background: var(--ug-surface-alt);
-  color: var(--ug-text-secondary);
-  font-size: 0.815rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.ug-login-role-chip:hover,
-.ug-login-role-chip.active {
-  border-color: var(--ug-primary);
-  background: var(--ug-primary-soft);
-  color: var(--ug-primary);
+  box-shadow: 0 0 0 3px var(--ug-primary-soft);
 }
 
 .ug-login-fade-panel {
-  animation: ug-login-fade-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: ug-login-fade-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-@media (max-width: 960px) {
-  .ug-login-studio-grid,
-  .ug-login-nocturne-wrap {
-    grid-template-columns: 1fr;
+.ug-login-mobile-only {
+  display: none;
+}
+
+/* Mobile Expected Design (<= 900px, optimized for 375x812 & 390x844 without scrolling) */
+@media (max-width: 900px) {
+  .ug-login-desktop-only {
+    display: none !important;
   }
+
+  .ug-login-mobile-only {
+    display: flex;
+  }
+
+  .ug-login-studio-grid {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
   .ug-login-studio-hero {
-    padding: 32px 24px;
-    min-height: auto;
+    padding: 14px 18px 28px;
+    gap: 10px;
+    flex-shrink: 0;
   }
-  .ug-login-studio-form-pane {
-    padding: 28px 24px;
-  }
-}
 
-@media (max-width: 600px) {
-  .ug-login-switcher-bar {
-    padding: 8px 12px;
+  .ug-login-hero-chips-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    margin-inline: -4px;
+    padding-inline: 4px;
+    scrollbar-width: none;
   }
-  .ug-login-concept-pill {
-    padding: 5px 10px;
-    font-size: 0.815rem;
+  .ug-login-hero-chips-row::-webkit-scrollbar {
+    display: none;
   }
+
+  .ug-login-hero-chip {
+    padding: 5px 12px;
+    font-size: 0.8rem;
+  }
+
+  .ug-login-studio-form-pane {
+    flex: 1;
+    margin-top: -16px;
+    border-radius: 24px 24px 0 0;
+    padding: 20px 18px 14px;
+    gap: 12px;
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
+  }
+
+  .ug-login-scope .ug-input {
+    min-height: 48px;
+  }
+
+  .ug-login-scope .ug-btn-lg {
+    min-height: 52px;
+  }
+
   .ug-login-otp-input {
-    height: 44px;
-    font-size: 1.15rem;
+    height: 48px;
+    font-size: 1.2rem;
   }
 }

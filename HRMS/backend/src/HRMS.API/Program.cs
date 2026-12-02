@@ -17,6 +17,7 @@ builder.Services.AddSingleton<IDapperConnectionFactory, DapperConnectionFactory>
 builder.Services.AddScoped<IUiSettingsService, UiSettingsService>();
 builder.Services.AddScoped<IAuditReportService, AuditReportService>();
 builder.Services.AddScoped<IRecentMenusService, RecentMenusService>();
+builder.Services.AddScoped<ISystemAuthConfigService, SystemAuthConfigService>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -101,7 +102,117 @@ using (var scope = app.Services.CreateScope())
             BEGIN
                 ALTER TABLE dbo.AppUiSettings
                 ADD IdleTimeoutMinutes INT NOT NULL CONSTRAINT DF_AppUiSettings_IdleTimeoutMinutes DEFAULT(20);
+            END
+
+            IF OBJECT_ID(N'dbo.SystemDefaultValues', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.SystemDefaultValues (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    DefaultKey NVARCHAR(80) NOT NULL,
+                    ValueEn NVARCHAR(600) NOT NULL CONSTRAINT DF_SystemDefaultValues_En DEFAULT(N''),
+                    ValueAr NVARCHAR(600) NOT NULL CONSTRAINT DF_SystemDefaultValues_Ar DEFAULT(N''),
+                    Category NVARCHAR(60) NOT NULL CONSTRAINT DF_SystemDefaultValues_Cat DEFAULT(N'General'),
+                    Description NVARCHAR(300) NOT NULL CONSTRAINT DF_SystemDefaultValues_Desc DEFAULT(N''),
+                    UpdatedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_SystemDefaultValues_By DEFAULT(N'SystemSeed'),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_SystemDefaultValues_At DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_SystemDefaultValues_DefaultKey ON dbo.SystemDefaultValues(DefaultKey);
+            END
+
+            IF OBJECT_ID(N'dbo.Companies', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Companies (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    CompanyCode NVARCHAR(40) NOT NULL,
+                    CompanyName NVARCHAR(200) NOT NULL,
+                    CompanyNameAr NVARCHAR(200) NOT NULL CONSTRAINT DF_Companies_NameAr DEFAULT(N''),
+                    CrNumber NVARCHAR(50) NOT NULL CONSTRAINT DF_Companies_Cr DEFAULT(N''),
+                    IsActive BIT NOT NULL CONSTRAINT DF_Companies_Active DEFAULT(1),
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_Companies_Created DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_Companies_CompanyCode ON dbo.Companies(CompanyCode);
+            END
+
+            IF OBJECT_ID(N'dbo.Branches', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Branches (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    CompanyId INT NOT NULL,
+                    BranchCode NVARCHAR(40) NOT NULL,
+                    BranchName NVARCHAR(160) NOT NULL,
+                    BranchNameAr NVARCHAR(160) NOT NULL CONSTRAINT DF_Branches_NameAr DEFAULT(N''),
+                    City NVARCHAR(100) NOT NULL CONSTRAINT DF_Branches_City DEFAULT(N''),
+                    IsHeadOffice BIT NOT NULL CONSTRAINT DF_Branches_HQ DEFAULT(0),
+                    IsActive BIT NOT NULL CONSTRAINT DF_Branches_Active DEFAULT(1),
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_Branches_Created DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_Branches_BranchCode ON dbo.Branches(BranchCode);
+            END
+
+            IF OBJECT_ID(N'dbo.BusinessUnits', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.BusinessUnits (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    CompanyId INT NOT NULL,
+                    UnitCode NVARCHAR(40) NOT NULL,
+                    UnitName NVARCHAR(160) NOT NULL,
+                    UnitNameAr NVARCHAR(160) NOT NULL CONSTRAINT DF_BusinessUnits_NameAr DEFAULT(N''),
+                    IsActive BIT NOT NULL CONSTRAINT DF_BusinessUnits_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_BusinessUnits_UnitCode ON dbo.BusinessUnits(UnitCode);
+            END
+
+            IF OBJECT_ID(N'dbo.AppUsers', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.AppUsers (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    StaffId NVARCHAR(60) NOT NULL,
+                    Email NVARCHAR(160) NOT NULL,
+                    MobileNumber NVARCHAR(32) NULL,
+                    DisplayName NVARCHAR(160) NOT NULL,
+                    DisplayNameAr NVARCHAR(160) NOT NULL CONSTRAINT DF_AppUsers_NameAr DEFAULT(N''),
+                    Role NVARCHAR(50) NOT NULL CONSTRAINT DF_AppUsers_Role DEFAULT(N'Employee'),
+                    RoleTitle NVARCHAR(100) NOT NULL CONSTRAINT DF_AppUsers_RoleTitle DEFAULT(N'Employee'),
+                    PasswordHash NVARCHAR(256) NOT NULL,
+                    CanCustomizeTheme BIT NOT NULL CONSTRAINT DF_AppUsers_CanCustomize DEFAULT(0),
+                    PreferredColorHex NVARCHAR(20) NULL,
+                    PreferredBranchId INT NULL,
+                    LastVisitedMenuId NVARCHAR(80) NULL,
+                    IsActive BIT NOT NULL CONSTRAINT DF_AppUsers_Active DEFAULT(1),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_AppUsers_Updated DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_AppUsers_StaffId ON dbo.AppUsers(StaffId);
+                CREATE UNIQUE INDEX IX_AppUsers_Email ON dbo.AppUsers(Email);
+            END
+
+            IF OBJECT_ID(N'dbo.UserBranchAllocations', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserBranchAllocations (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    UserId INT NOT NULL,
+                    BranchId INT NOT NULL,
+                    IsDefault BIT NOT NULL CONSTRAINT DF_UserBranchAllocations_Def DEFAULT(0)
+                );
+                CREATE UNIQUE INDEX IX_UserBranchAllocations_User_Branch ON dbo.UserBranchAllocations(UserId, BranchId);
+            END
+
+            IF OBJECT_ID(N'dbo.UserOtpChallenges', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserOtpChallenges (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    UserId INT NOT NULL,
+                    ChallengeToken NVARCHAR(80) NOT NULL,
+                    OtpCode NVARCHAR(16) NOT NULL,
+                    ExpiresAtUtc DATETIME2 NOT NULL,
+                    IsUsed BIT NOT NULL CONSTRAINT DF_UserOtpChallenges_Used DEFAULT(0),
+                    AttemptCount INT NOT NULL CONSTRAINT DF_UserOtpChallenges_Attempts DEFAULT(0),
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_UserOtpChallenges_Created DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_UserOtpChallenges_Token ON dbo.UserOtpChallenges(ChallengeToken);
             END");
+
+        var authCfg = scope.ServiceProvider.GetRequiredService<ISystemAuthConfigService>();
+        await authCfg.EnsureSeededAsync();
     }
     catch (Exception ex)
     {

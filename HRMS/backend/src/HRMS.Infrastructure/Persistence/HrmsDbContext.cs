@@ -12,6 +12,13 @@ public class HrmsDbContext : DbContext
     public DbSet<DataAuditLog> DataAuditLogs => Set<DataAuditLog>();
     public DbSet<UserInteractionLog> UserInteractionLogs => Set<UserInteractionLog>();
     public DbSet<UserRecentMenuState> UserRecentMenuStates => Set<UserRecentMenuState>();
+    public DbSet<SystemDefaultValue> SystemDefaultValues => Set<SystemDefaultValue>();
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<BusinessUnit> BusinessUnits => Set<BusinessUnit>();
+    public DbSet<AppUser> AppUsers => Set<AppUser>();
+    public DbSet<UserBranchAllocation> UserBranchAllocations => Set<UserBranchAllocation>();
+    public DbSet<UserOtpChallenge> UserOtpChallenges => Set<UserOtpChallenge>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +66,85 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.UserId).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.UserId).IsUnique();
             e.Property(x => x.UserDisplayName).HasMaxLength(150);
+        });
+
+        modelBuilder.Entity<SystemDefaultValue>(e =>
+        {
+            e.ToTable("SystemDefaultValues");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DefaultKey).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => x.DefaultKey).IsUnique();
+            e.Property(x => x.ValueEn).HasMaxLength(600);
+            e.Property(x => x.ValueAr).HasMaxLength(600);
+            e.Property(x => x.Category).HasMaxLength(60);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<Company>(e =>
+        {
+            e.ToTable("Companies");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CompanyCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.CompanyCode).IsUnique();
+            e.Property(x => x.CompanyName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CompanyNameAr).HasMaxLength(200);
+            e.Property(x => x.CrNumber).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<Branch>(e =>
+        {
+            e.ToTable("Branches");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.BranchCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.BranchCode).IsUnique();
+            e.Property(x => x.BranchName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.BranchNameAr).HasMaxLength(160);
+            e.Property(x => x.City).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<BusinessUnit>(e =>
+        {
+            e.ToTable("BusinessUnits");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UnitCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.UnitCode).IsUnique();
+            e.Property(x => x.UnitName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.UnitNameAr).HasMaxLength(160);
+        });
+
+        modelBuilder.Entity<AppUser>(e =>
+        {
+            e.ToTable("AppUsers");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StaffId).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.StaffId).IsUnique();
+            e.Property(x => x.Email).HasMaxLength(160).IsRequired();
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.MobileNumber).HasMaxLength(32);
+            e.Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.DisplayNameAr).HasMaxLength(160);
+            e.Property(x => x.Role).HasMaxLength(50);
+            e.Property(x => x.RoleTitle).HasMaxLength(100);
+            e.Property(x => x.PasswordHash).HasMaxLength(256);
+            e.Property(x => x.PreferredColorHex).HasMaxLength(20);
+            e.Property(x => x.LastVisitedMenuId).HasMaxLength(80);
+        });
+
+        modelBuilder.Entity<UserBranchAllocation>(e =>
+        {
+            e.ToTable("UserBranchAllocations");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.BranchId }).IsUnique();
+        });
+
+        modelBuilder.Entity<UserOtpChallenge>(e =>
+        {
+            e.ToTable("UserOtpChallenges");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ChallengeToken).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => x.ChallengeToken).IsUnique();
+            e.Property(x => x.OtpCode).HasMaxLength(16).IsRequired();
         });
     }
 
