@@ -82,10 +82,20 @@ export interface BranchOverviewItem {
 
 async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
-    const json = (await res.json()) as { message?: string };
-    if (json?.message) return json.message;
+    const text = await res.text();
+    if (text) {
+      const json = JSON.parse(text) as { message?: string; detail?: string; title?: string };
+      if (json?.message) return json.message;
+      if (json?.detail) return json.detail;
+    }
   } catch {
     // ignore JSON parse failure
+  }
+  if (res.status === 404) {
+    return 'Backend API on port 5050 is running an older build (HTTP 404). Please restart the .NET 8 API or run Start_Local_5173.bat.';
+  }
+  if (res.status >= 500) {
+    return `Cannot reach PROMPT HRMS Backend API / SQL Server (HTTP ${res.status}). Please verify port 5050 and SQL Server are running.`;
   }
   return fallback;
 }
