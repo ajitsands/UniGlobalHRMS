@@ -52,6 +52,38 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-210',
+    version: '2.1.0',
+    type: 'Minor',
+    revision: 2,
+    title: 'Active Companies & Branches + Full CRUD (Add, Edit, Disable/Enable, Delete) for Branches & Employees',
+    completionDate: '2026-12-03',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Updated Application Settings Tab 6 to clean "Active Companies & Branches" branding (removing the technical SQL Server info banner), added full Add, Edit, Disable/Enable, and Delete controls with confirmation modals for both Branches and Employees, and delivered bidirectional Employee-to-Branch assignment modals (Assign Employees to Branch + Assign Branches & Default Branch per Employee) with last-SuperAdmin lockout protection.',
+    tags: [
+      'Active Companies & Branches',
+      'Branch Add / Edit / Disable / Delete',
+      'Employee Add / Edit / Disable / Delete',
+      'Assign Employees to Branches',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-03',
+        note: 'Renamed table to Active Companies & Branches, removed light-blue technical alert banner, and added live Add/Edit Branch + Assign Employees to Branches modals',
+        author: 'Ajit',
+      },
+      {
+        revNumber: 2,
+        date: '2026-12-03',
+        note: 'Added full Add, Edit, Disable/Enable, and Delete operations with confirmation modals for both Employees and Branches',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
     id: 'rel-200',
     version: '2.0.0',
     type: 'Major',

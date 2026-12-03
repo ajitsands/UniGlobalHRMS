@@ -582,7 +582,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
     public async Task<List<BranchOverviewItemDto>> GetBranchesOverviewAsync(CancellationToken ct = default)
     {
         using var conn = _dapper.CreateConnection();
-        var rows = await conn.QueryAsync<BranchOverviewItemDto>(@"
+        var branchList = (await conn.QueryAsync<BranchOverviewItemDto>(@"
             SELECT
                 b.Id AS BranchId,
                 b.BranchCode,
@@ -594,12 +594,503 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 c.Id AS CompanyId,
                 c.CompanyName,
                 c.CrNumber,
-                (SELECT COUNT(*) FROM dbo.UserBranchAllocations uba WHERE uba.BranchId = b.Id) AS AllocatedStaffCount
+                (SELECT COUNT(*) FROM dbo.UserBranchAllocations uba INNER JOIN dbo.AppUsers u ON u.Id = uba.UserId AND u.IsActive = 1 WHERE uba.BranchId = b.Id) AS AllocatedStaffCount
             FROM dbo.Branches b
             INNER JOIN dbo.Companies c ON c.Id = b.CompanyId
             ORDER BY c.Id, b.IsHeadOffice DESC, b.BranchName
+        ")).ToList();
+
+        var allocRows = await conn.QueryAsync<(int BranchId, int UserId, string StaffLabel)>(@"
+            SELECT
+                uba.BranchId,
+                u.Id AS UserId,
+                CONCAT(u.DisplayName, ' (', u.StaffId, ')') AS StaffLabel
+            FROM dbo.UserBranchAllocations uba
+            INNER JOIN dbo.AppUsers u ON u.Id = uba.UserId AND u.IsActive = 1
+            ORDER BY u.Id
+        ");
+
+        var byBranch = allocRows.GroupBy(x => x.BranchId).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var b in branchList)
+        {
+            if (byBranch.TryGetValue(b.BranchId, out var members))
+            {
+                b.AllocatedUserIds = members.Select(m => m.UserId).ToList();
+                b.AllocatedStaffNames = members.Select(m => m.StaffLabel).ToList();
+                b.AllocatedStaffCount = members.Count;
+            }
+        }
+
+        return branchList;
+    }
+
+    public async Task<List<CompanyItemDto>> GetCompaniesAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var rows = await conn.QueryAsync<CompanyItemDto>(@"
+            SELECT
+                Id AS CompanyId,
+                CompanyCode,
+                CompanyName,
+                CompanyNameAr,
+                CrNumber,
+                IsActive
+            FROM dbo.Companies
+            WHERE IsActive = 1
+            ORDER BY Id
         ");
         return rows.ToList();
+    }
+
+    public async Task<List<BranchOverviewItemDto>> SaveBranchAsync(
+        SaveBranchRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var code = (req.BranchCode ?? string.Empty).Trim().ToUpperInvariant();
+        var nameEn = (req.BranchName ?? string.Empty).Trim();
+        var nameAr = string.IsNullOrWhiteSpace(req.BranchNameAr) ? nameEn : req.BranchNameAr.Trim();
+        var city = (req.City ?? string.Empty).Trim();
+
+        if (req.CompanyId <= 0)
+            throw new InvalidOperationException("Please select a Company.");
+        if (string.IsNullOrWhiteSpace(code))
+            throw new InvalidOperationException("Branch Code is required.");
+        if (string.IsNullOrWhiteSpace(nameEn))
+            throw new InvalidOperationException("Branch Name is required.");
+
+        var companyExists = await _db.Companies.AnyAsync(c => c.Id == req.CompanyId, ct);
+        if (!companyExists)
+            throw new InvalidOperationException("Selected Company was not found.");
+
+        var editId = req.BranchId.GetValueOrDefault(0);
+        var duplicateCode = await _db.Branches.AnyAsync(
+            b => b.Id != editId && b.BranchCode == code,
+            ct
+        );
+        if (duplicateCode)
+            throw new InvalidOperationException($"Branch Code '{code}' already exists.");
+
+        if (editId > 0)
+        {
+            var existing = await _db.Branches.FirstOrDefaultAsync(b => b.Id == editId, ct)
+                ?? throw new InvalidOperationException("Branch record was not found.");
+
+            existing.CompanyId = req.CompanyId;
+            existing.BranchCode = code;
+            existing.BranchName = nameEn;
+            existing.BranchNameAr = nameAr;
+            existing.City = string.IsNullOrWhiteSpace(city) ? "Manama" : city;
+            existing.IsHeadOffice = req.IsHeadOffice;
+            existing.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.Branches.Add(new Branch
+            {
+                CompanyId = req.CompanyId,
+                BranchCode = code,
+                BranchName = nameEn,
+                BranchNameAr = nameAr,
+                City = string.IsNullOrWhiteSpace(city) ? "Manama" : city,
+                IsHeadOffice = req.IsHeadOffice,
+                IsActive = req.IsActive,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetBranchesOverviewAsync(ct);
+    }
+
+    public async Task<List<BranchOverviewItemDto>> SetBranchActiveStatusAsync(
+        int branchId,
+        bool isActive,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var branch = await _db.Branches.FirstOrDefaultAsync(b => b.Id == branchId, ct)
+            ?? throw new InvalidOperationException("Branch was not found.");
+
+        branch.IsActive = isActive;
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetBranchesOverviewAsync(ct);
+    }
+
+    public async Task<List<BranchOverviewItemDto>> DeleteBranchAsync(
+        int branchId,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var branch = await _db.Branches.FirstOrDefaultAsync(b => b.Id == branchId, ct)
+            ?? throw new InvalidOperationException("Branch was not found.");
+
+        var allocs = await _db.UserBranchAllocations
+            .Where(x => x.BranchId == branchId)
+            .ToListAsync(ct);
+
+        var affectedDefaultUserIds = allocs
+            .Where(a => a.IsDefault)
+            .Select(a => a.UserId)
+            .Distinct()
+            .ToList();
+
+        if (allocs.Count > 0)
+        {
+            _db.UserBranchAllocations.RemoveRange(allocs);
+        }
+
+        var usersWithPref = await _db.AppUsers
+            .Where(u => u.PreferredBranchId == branchId)
+            .ToListAsync(ct);
+        foreach (var u in usersWithPref)
+        {
+            u.PreferredBranchId = null;
+        }
+
+        _db.Branches.Remove(branch);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+
+        if (affectedDefaultUserIds.Count > 0)
+        {
+            var remaining = await _db.UserBranchAllocations
+                .Where(x => affectedDefaultUserIds.Contains(x.UserId))
+                .ToListAsync(ct);
+            foreach (var grp in remaining.GroupBy(x => x.UserId))
+            {
+                if (!grp.Any(x => x.IsDefault))
+                {
+                    grp.First().IsDefault = true;
+                }
+            }
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return await GetBranchesOverviewAsync(ct);
+    }
+
+    public async Task<List<StaffBranchAssignmentItemDto>> GetStaffBranchAssignmentsAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var users = (await conn.QueryAsync<StaffBranchAssignmentItemDto>(@"
+            SELECT
+                Id AS UserDbId,
+                StaffId,
+                DisplayName,
+                DisplayNameAr,
+                Email,
+                MobileNumber,
+                Role,
+                RoleTitle,
+                CanCustomizeTheme,
+                IsActive
+            FROM dbo.AppUsers
+            ORDER BY IsActive DESC, Id
+        ")).ToList();
+
+        var allocs = await conn.QueryAsync<(int UserId, int BranchId, bool IsDefault, string BranchName)>(@"
+            SELECT
+                uba.UserId,
+                uba.BranchId,
+                uba.IsDefault,
+                b.BranchName
+            FROM dbo.UserBranchAllocations uba
+            INNER JOIN dbo.Branches b ON b.Id = uba.BranchId
+            ORDER BY uba.IsDefault DESC, b.IsHeadOffice DESC, b.BranchName
+        ");
+
+        var byUser = allocs.GroupBy(x => x.UserId).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var u in users)
+        {
+            if (byUser.TryGetValue(u.UserDbId, out var list) && list.Count > 0)
+            {
+                u.AllocatedBranchIds = list.Select(x => x.BranchId).ToList();
+                u.AllocatedBranchNames = list.Select(x => x.BranchName).ToList();
+                u.DefaultBranchId = list.FirstOrDefault(x => x.IsDefault).BranchId;
+                if (u.DefaultBranchId == 0)
+                {
+                    u.DefaultBranchId = list[0].BranchId;
+                }
+            }
+        }
+
+        return users;
+    }
+
+    public async Task<List<StaffBranchAssignmentItemDto>> SaveEmployeeAsync(
+        SaveEmployeeRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var staffId = (req.StaffId ?? string.Empty).Trim().ToUpperInvariant();
+        var nameEn = (req.DisplayName ?? string.Empty).Trim();
+        var nameAr = string.IsNullOrWhiteSpace(req.DisplayNameAr) ? nameEn : req.DisplayNameAr.Trim();
+        var email = (req.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var mobile = string.IsNullOrWhiteSpace(req.MobileNumber) ? null : req.MobileNumber.Trim();
+        var role = string.IsNullOrWhiteSpace(req.Role) ? "Employee" : req.Role.Trim();
+        var roleTitle = string.IsNullOrWhiteSpace(req.RoleTitle) ? role : req.RoleTitle.Trim();
+
+        if (string.IsNullOrWhiteSpace(staffId))
+            throw new InvalidOperationException("Staff ID is required.");
+        if (string.IsNullOrWhiteSpace(nameEn))
+            throw new InvalidOperationException("Employee Name is required.");
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            throw new InvalidOperationException("A valid corporate Email is required.");
+
+        var editId = req.UserDbId.GetValueOrDefault(0);
+        var duplicateStaff = await _db.AppUsers.AnyAsync(u => u.Id != editId && u.StaffId == staffId, ct);
+        if (duplicateStaff)
+            throw new InvalidOperationException($"Staff ID '{staffId}' already exists.");
+
+        var duplicateEmail = await _db.AppUsers.AnyAsync(u => u.Id != editId && u.Email == email, ct);
+        if (duplicateEmail)
+            throw new InvalidOperationException($"Email '{email}' is already assigned to another employee.");
+
+        AppUser targetUser;
+        if (editId > 0)
+        {
+            targetUser = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == editId, ct)
+                ?? throw new InvalidOperationException("Employee record was not found.");
+
+            // Prevent disabling or demoting the last active SuperAdmin
+            if (targetUser.Role == "SuperAdmin" && (!req.IsActive || role != "SuperAdmin"))
+            {
+                var otherActiveAdmins = await _db.AppUsers.CountAsync(
+                    u => u.Id != editId && u.Role == "SuperAdmin" && u.IsActive,
+                    ct
+                );
+                if (otherActiveAdmins == 0)
+                {
+                    throw new InvalidOperationException("Cannot disable or demote the last active SuperAdmin account.");
+                }
+            }
+
+            targetUser.StaffId = staffId;
+            targetUser.DisplayName = nameEn;
+            targetUser.DisplayNameAr = nameAr;
+            targetUser.Email = email;
+            targetUser.MobileNumber = mobile;
+            targetUser.Role = role;
+            targetUser.RoleTitle = roleTitle;
+            targetUser.CanCustomizeTheme = req.CanCustomizeTheme;
+            targetUser.IsActive = req.IsActive;
+            targetUser.UpdatedAtUtc = DateTime.UtcNow;
+
+            if (!string.IsNullOrWhiteSpace(req.Password))
+            {
+                if (req.Password.Trim().Length < 6)
+                    throw new InvalidOperationException("Password must be at least 6 characters.");
+                targetUser.PasswordHash = HashPassword(req.Password.Trim());
+            }
+
+            await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        }
+        else
+        {
+            var rawPw = string.IsNullOrWhiteSpace(req.Password) ? "Prompt@2026" : req.Password.Trim();
+            if (rawPw.Length < 6)
+                throw new InvalidOperationException("Password must be at least 6 characters.");
+
+            targetUser = new AppUser
+            {
+                StaffId = staffId,
+                DisplayName = nameEn,
+                DisplayNameAr = nameAr,
+                Email = email,
+                MobileNumber = mobile,
+                Role = role,
+                RoleTitle = roleTitle,
+                PasswordHash = HashPassword(rawPw),
+                CanCustomizeTheme = req.CanCustomizeTheme,
+                PreferredColorHex = "#9E007E",
+                LastVisitedMenuId = "dashboard",
+                IsActive = req.IsActive,
+                UpdatedAtUtc = DateTime.UtcNow
+            };
+            _db.AppUsers.Add(targetUser);
+            await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        }
+
+        if (req.BranchIds is not null)
+        {
+            await AssignBranchesToEmployeeAsync(targetUser.Id, req.BranchIds, req.DefaultBranchId, updatedBy, ct);
+        }
+
+        return await GetStaffBranchAssignmentsAsync(ct);
+    }
+
+    public async Task<List<StaffBranchAssignmentItemDto>> SetEmployeeActiveStatusAsync(
+        int userDbId,
+        bool isActive,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
+            ?? throw new InvalidOperationException("Employee was not found.");
+
+        if (!isActive && user.Role == "SuperAdmin")
+        {
+            var otherActiveAdmins = await _db.AppUsers.CountAsync(
+                u => u.Id != userDbId && u.Role == "SuperAdmin" && u.IsActive,
+                ct
+            );
+            if (otherActiveAdmins == 0)
+            {
+                throw new InvalidOperationException("Cannot disable the last active SuperAdmin account.");
+            }
+        }
+
+        user.IsActive = isActive;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetStaffBranchAssignmentsAsync(ct);
+    }
+
+    public async Task<List<StaffBranchAssignmentItemDto>> DeleteEmployeeAsync(
+        int userDbId,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
+            ?? throw new InvalidOperationException("Employee was not found.");
+
+        if (user.Role == "SuperAdmin")
+        {
+            var otherActiveAdmins = await _db.AppUsers.CountAsync(
+                u => u.Id != userDbId && u.Role == "SuperAdmin" && u.IsActive,
+                ct
+            );
+            if (otherActiveAdmins == 0)
+            {
+                throw new InvalidOperationException("Cannot delete the last active SuperAdmin account.");
+            }
+        }
+
+        var allocs = await _db.UserBranchAllocations.Where(x => x.UserId == userDbId).ToListAsync(ct);
+        if (allocs.Count > 0) _db.UserBranchAllocations.RemoveRange(allocs);
+
+        var otps = await _db.UserOtpChallenges.Where(x => x.UserId == userDbId).ToListAsync(ct);
+        if (otps.Count > 0) _db.UserOtpChallenges.RemoveRange(otps);
+
+        _db.AppUsers.Remove(user);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetStaffBranchAssignmentsAsync(ct);
+    }
+
+    public async Task<List<BranchOverviewItemDto>> AssignEmployeesToBranchAsync(
+        int branchId,
+        List<int> userDbIds,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var branch = await _db.Branches.FirstOrDefaultAsync(b => b.Id == branchId, ct)
+            ?? throw new InvalidOperationException("Branch was not found.");
+
+        var desiredUsers = (userDbIds ?? new List<int>()).Where(id => id > 0).Distinct().ToHashSet();
+        var currentForBranch = await _db.UserBranchAllocations
+            .Where(x => x.BranchId == branch.Id)
+            .ToListAsync(ct);
+
+        var currentMap = currentForBranch.ToDictionary(x => x.UserId);
+        var toRemove = currentForBranch.Where(x => !desiredUsers.Contains(x.UserId)).ToList();
+        if (toRemove.Count > 0)
+        {
+            _db.UserBranchAllocations.RemoveRange(toRemove);
+        }
+
+        var usersToAdd = desiredUsers.Where(uid => !currentMap.ContainsKey(uid)).ToList();
+        if (usersToAdd.Count > 0)
+        {
+            var existingUserAllocs = await _db.UserBranchAllocations
+                .Where(x => usersToAdd.Contains(x.UserId))
+                .Select(x => x.UserId)
+                .Distinct()
+                .ToListAsync(ct);
+            var usersAlreadyHavingAnyBranch = existingUserAllocs.ToHashSet();
+
+            foreach (var uid in usersToAdd)
+            {
+                _db.UserBranchAllocations.Add(new UserBranchAllocation
+                {
+                    UserId = uid,
+                    BranchId = branch.Id,
+                    IsDefault = !usersAlreadyHavingAnyBranch.Contains(uid)
+                });
+            }
+        }
+
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+
+        // Ensure any user whose default branch was removed gets another remaining branch promoted to Default
+        if (toRemove.Any(r => r.IsDefault))
+        {
+            var affectedIds = toRemove.Where(r => r.IsDefault).Select(r => r.UserId).Distinct().ToList();
+            var remaining = await _db.UserBranchAllocations
+                .Where(x => affectedIds.Contains(x.UserId))
+                .ToListAsync(ct);
+
+            foreach (var grp in remaining.GroupBy(x => x.UserId))
+            {
+                if (!grp.Any(x => x.IsDefault))
+                {
+                    grp.First().IsDefault = true;
+                }
+            }
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return await GetBranchesOverviewAsync(ct);
+    }
+
+    public async Task<List<StaffBranchAssignmentItemDto>> AssignBranchesToEmployeeAsync(
+        int userDbId,
+        List<int> branchIds,
+        int? defaultBranchId,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
+            ?? throw new InvalidOperationException("Employee account was not found.");
+
+        var distinctBranches = (branchIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
+        var existing = await _db.UserBranchAllocations
+            .Where(x => x.UserId == user.Id)
+            .ToListAsync(ct);
+
+        if (existing.Count > 0)
+        {
+            _db.UserBranchAllocations.RemoveRange(existing);
+        }
+
+        if (distinctBranches.Count > 0)
+        {
+            var chosenDefault = defaultBranchId.HasValue && distinctBranches.Contains(defaultBranchId.Value)
+                ? defaultBranchId.Value
+                : distinctBranches[0];
+
+            foreach (var bid in distinctBranches)
+            {
+                _db.UserBranchAllocations.Add(new UserBranchAllocation
+                {
+                    UserId = user.Id,
+                    BranchId = bid,
+                    IsDefault = bid == chosenDefault
+                });
+            }
+
+            if (user.PreferredBranchId.HasValue && !distinctBranches.Contains(user.PreferredBranchId.Value))
+            {
+                user.PreferredBranchId = chosenDefault;
+            }
+        }
+        else
+        {
+            user.PreferredBranchId = null;
+        }
+
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return await GetStaffBranchAssignmentsAsync(ct);
     }
 
     private async Task<List<AllocatedBranchDto>> LoadAllocatedBranchesForUserAsync(int userDbId)

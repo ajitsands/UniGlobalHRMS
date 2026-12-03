@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   CurrencyAmount,
   DATE_FORMAT_OPTIONS,
   DataColumn,
@@ -16,6 +17,7 @@ import {
   GULF_TIMEZONES,
   GulfCurrencyCode,
   GulfTimeZoneId,
+  Modal,
   NumberInput,
   RadioGroup,
   RangeSlider,
@@ -27,24 +29,44 @@ import {
   useToast,
 } from '@controls';
 import {
+  Ban,
   Building2,
   Calendar,
+  CheckCircle2,
   Clock,
   Coins,
   Database,
   Globe2,
   Lock,
+  Pencil,
+  Plus,
   RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import {
+  assignBranchesToEmployeeApi,
+  assignEmployeesToBranchApi,
   BranchOverviewItem,
+  CompanyOptionItem,
+  deleteBranchApi,
+  deleteEmployeeApi,
   fetchAllDefaultValues,
   fetchBranchesOverview,
+  fetchCompaniesList,
+  fetchStaffBranchAssignments,
   saveAllDefaultValues,
+  saveBranchApi,
+  saveEmployeeApi,
+  StaffBranchAssignmentItem,
   SystemDefaultValueItem,
+  toggleBranchStatusApi,
+  toggleEmployeeStatusApi,
 } from '../services/authConfigApi';
 
 interface SamplePayrollPreviewRow {
@@ -113,15 +135,444 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [defaultRows, setDefaultRows] = useState<SystemDefaultValueItem[]>([]);
   const [savingDefaults, setSavingDefaults] = useState<boolean>(false);
   const [branchRows, setBranchRows] = useState<BranchOverviewItem[]>([]);
+  const [companies, setCompanies] = useState<CompanyOptionItem[]>([]);
+  const [staffAssignments, setStaffAssignments] = useState<StaffBranchAssignmentItem[]>([]);
+
+  // Add / Edit Branch Modal state
+  const [branchModalOpen, setBranchModalOpen] = useState<boolean>(false);
+  const [savingBranch, setSavingBranch] = useState<boolean>(false);
+  const [editingBranchId, setEditingBranchId] = useState<number | null>(null);
+  const [formCompanyId, setFormCompanyId] = useState<string>('');
+  const [formBranchCode, setFormBranchCode] = useState<string>('');
+  const [formBranchName, setFormBranchName] = useState<string>('');
+  const [formBranchNameAr, setFormBranchNameAr] = useState<string>('');
+  const [formCity, setFormCity] = useState<string>('Manama');
+  const [formIsHeadOffice, setFormIsHeadOffice] = useState<boolean>(false);
+  const [formIsActive, setFormIsActive] = useState<boolean>(true);
+
+  // Assign Employees to Branch Modal state
+  const [assignBranchModalOpen, setAssignBranchModalOpen] = useState<boolean>(false);
+  const [savingBranchStaff, setSavingBranchStaff] = useState<boolean>(false);
+  const [targetBranchId, setTargetBranchId] = useState<string>('');
+  const [selectedUserIdsForBranch, setSelectedUserIdsForBranch] = useState<number[]>([]);
+  const [staffFilterQuery, setStaffFilterQuery] = useState<string>('');
+
+  // Assign Branches to Employee Modal state
+  const [assignEmployeeModalOpen, setAssignEmployeeModalOpen] = useState<boolean>(false);
+  const [savingEmployeeBranches, setSavingEmployeeBranches] = useState<boolean>(false);
+  const [targetEmployee, setTargetEmployee] = useState<StaffBranchAssignmentItem | null>(null);
+  const [selectedBranchIdsForEmp, setSelectedBranchIdsForEmp] = useState<number[]>([]);
+  const [defaultBranchIdForEmp, setDefaultBranchIdForEmp] = useState<number | null>(null);
+
+  // Add / Edit Employee Modal state
+  const [empModalOpen, setEmpModalOpen] = useState<boolean>(false);
+  const [savingEmp, setSavingEmp] = useState<boolean>(false);
+  const [editingEmpId, setEditingEmpId] = useState<number | null>(null);
+  const [empStaffId, setEmpStaffId] = useState<string>('');
+  const [empNameEn, setEmpNameEn] = useState<string>('');
+  const [empNameAr, setEmpNameAr] = useState<string>('');
+  const [empEmail, setEmpEmail] = useState<string>('');
+  const [empMobile, setEmpMobile] = useState<string>('');
+  const [empRole, setEmpRole] = useState<string>('Employee');
+  const [empRoleTitle, setEmpRoleTitle] = useState<string>('Employee');
+  const [empPassword, setEmpPassword] = useState<string>('');
+  const [empCanCustomizeTheme, setEmpCanCustomizeTheme] = useState<boolean>(false);
+  const [empIsActive, setEmpIsActive] = useState<boolean>(true);
+  const [empBranchIds, setEmpBranchIds] = useState<number[]>([]);
+  const [empDefaultBranchId, setEmpDefaultBranchId] = useState<number | null>(null);
+
+  // Delete Confirmation Modal state (for both Branch & Employee)
+  const [deleteBranchTarget, setDeleteBranchTarget] = useState<BranchOverviewItem | null>(null);
+  const [deletingBranch, setDeletingBranch] = useState<boolean>(false);
+  const [deleteEmpTarget, setDeleteEmpTarget] = useState<StaffBranchAssignmentItem | null>(null);
+  const [deletingEmp, setDeletingEmp] = useState<boolean>(false);
+
+  const reloadBranchesAndStaff = async () => {
+    const [bRes, cRes, sRes] = await Promise.allSettled([
+      fetchBranchesOverview(),
+      fetchCompaniesList(),
+      fetchStaffBranchAssignments(),
+    ]);
+    if (bRes.status === 'fulfilled') setBranchRows(bRes.value);
+    if (cRes.status === 'fulfilled') setCompanies(cRes.value);
+    if (sRes.status === 'fulfilled') setStaffAssignments(sRes.value);
+  };
 
   useEffect(() => {
     fetchAllDefaultValues()
       .then((rows) => setDefaultRows(rows))
       .catch(() => {});
-    fetchBranchesOverview()
-      .then((rows) => setBranchRows(rows))
-      .catch(() => {});
+    reloadBranchesAndStaff();
   }, []);
+
+  const openAddBranchModal = () => {
+    setEditingBranchId(null);
+    const defaultComp = companies[0]?.companyId ? String(companies[0].companyId) : '1';
+    setFormCompanyId(defaultComp);
+    setFormBranchCode('');
+    setFormBranchName('');
+    setFormBranchNameAr('');
+    setFormCity('Manama');
+    setFormIsHeadOffice(false);
+    setFormIsActive(true);
+    setBranchModalOpen(true);
+  };
+
+  const openEditBranchModal = (b: BranchOverviewItem) => {
+    setEditingBranchId(b.branchId);
+    setFormCompanyId(String(b.companyId));
+    setFormBranchCode(b.branchCode);
+    setFormBranchName(b.branchName);
+    setFormBranchNameAr(b.branchNameAr || '');
+    setFormCity(b.city || 'Manama');
+    setFormIsHeadOffice(b.isHeadOffice);
+    setFormIsActive(b.isActive);
+    setBranchModalOpen(true);
+  };
+
+  const handleSaveBranch = async () => {
+    if (!formBranchCode.trim() || !formBranchName.trim()) {
+      toast.warning(
+        isAr ? 'بيانات الفرع مطلوبة' : 'Branch Details Required',
+        isAr ? 'يرجى إدخال رمز الفرع واسم الفرع.' : 'Please enter both Branch Code and Branch Name.'
+      );
+      return;
+    }
+    setSavingBranch(true);
+    try {
+      const updated = await saveBranchApi(
+        {
+          branchId: editingBranchId,
+          companyId: Number(formCompanyId) || 1,
+          branchCode: formBranchCode.trim().toUpperCase(),
+          branchName: formBranchName.trim(),
+          branchNameAr: formBranchNameAr.trim() || formBranchName.trim(),
+          city: formCity.trim() || 'Manama',
+          isHeadOffice: formIsHeadOffice,
+          isActive: formIsActive,
+        },
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setBranchRows(updated);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      setBranchModalOpen(false);
+      toast.success(
+        editingBranchId
+          ? isAr
+            ? 'تم تحديث بيانات الفرع'
+            : 'Branch Updated'
+          : isAr
+          ? 'تمت إضافة الفرع بنجاح'
+          : 'New Branch Added',
+        `${formBranchCode.trim().toUpperCase()} — ${formBranchName.trim()}`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حفظ الفرع' : 'Unable to Save Branch',
+        err instanceof Error ? err.message : 'Please check branch details and try again.'
+      );
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
+  const openAssignEmployeesForBranch = (branch?: BranchOverviewItem) => {
+    const chosen = branch ?? branchRows[0];
+    if (!chosen) {
+      toast.warning('No Branches Available', 'Please add a branch first.');
+      return;
+    }
+    setTargetBranchId(String(chosen.branchId));
+    const assignedIds =
+      chosen.allocatedUserIds && chosen.allocatedUserIds.length > 0
+        ? chosen.allocatedUserIds
+        : staffAssignments
+            .filter((s) => s.allocatedBranchIds.includes(chosen.branchId))
+            .map((s) => s.userDbId);
+    setSelectedUserIdsForBranch(assignedIds);
+    setStaffFilterQuery('');
+    setAssignBranchModalOpen(true);
+  };
+
+  const handleTargetBranchChange = (branchIdStr: string) => {
+    setTargetBranchId(branchIdStr);
+    const bid = Number(branchIdStr);
+    const branchObj = branchRows.find((b) => b.branchId === bid);
+    const assignedIds =
+      branchObj?.allocatedUserIds && branchObj.allocatedUserIds.length > 0
+        ? branchObj.allocatedUserIds
+        : staffAssignments
+            .filter((s) => s.allocatedBranchIds.includes(bid))
+            .map((s) => s.userDbId);
+    setSelectedUserIdsForBranch(assignedIds);
+  };
+
+  const handleSaveEmployeesForBranch = async () => {
+    const bid = Number(targetBranchId);
+    if (!bid) return;
+    setSavingBranchStaff(true);
+    try {
+      const updated = await assignEmployeesToBranchApi(
+        bid,
+        selectedUserIdsForBranch,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setBranchRows(updated);
+      await reloadBranchesAndStaff();
+      setAssignBranchModalOpen(false);
+      const bName = branchRows.find((x) => x.branchId === bid)?.branchName ?? 'Branch';
+      toast.success(
+        isAr ? 'تم تحديث تعيين الموظفين للفرع' : 'Branch Employees Updated',
+        `${selectedUserIdsForBranch.length} employee(s) assigned to ${bName}.`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حفظ التعيينات' : 'Unable to Assign Employees',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setSavingBranchStaff(false);
+    }
+  };
+
+  const openAssignBranchesForEmployee = (emp: StaffBranchAssignmentItem) => {
+    setTargetEmployee(emp);
+    setSelectedBranchIdsForEmp([...emp.allocatedBranchIds]);
+    setDefaultBranchIdForEmp(emp.defaultBranchId ?? emp.allocatedBranchIds[0] ?? null);
+    setAssignEmployeeModalOpen(true);
+  };
+
+  const handleSaveBranchesForEmployee = async () => {
+    if (!targetEmployee) return;
+    setSavingEmployeeBranches(true);
+    try {
+      const chosenDefault =
+        defaultBranchIdForEmp && selectedBranchIdsForEmp.includes(defaultBranchIdForEmp)
+          ? defaultBranchIdForEmp
+          : selectedBranchIdsForEmp[0] ?? null;
+      const updatedStaff = await assignBranchesToEmployeeApi(
+        targetEmployee.userDbId,
+        selectedBranchIdsForEmp,
+        chosenDefault,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setStaffAssignments(updatedStaff);
+      await reloadBranchesAndStaff();
+      setAssignEmployeeModalOpen(false);
+      toast.success(
+        isAr ? 'تم تحديث فروع الموظف' : 'Employee Branch Access Updated',
+        `${targetEmployee.displayName} (${targetEmployee.staffId}) — ${selectedBranchIdsForEmp.length} branch(es) assigned.`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حفظ فروع الموظف' : 'Unable to Update Employee Branches',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setSavingEmployeeBranches(false);
+    }
+  };
+
+  const handleToggleBranchStatus = async (branch: BranchOverviewItem) => {
+    const nextActive = !branch.isActive;
+    try {
+      const updated = await toggleBranchStatusApi(
+        branch.branchId,
+        nextActive,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setBranchRows(updated);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      toast.info(
+        nextActive
+          ? isAr
+            ? 'تم تفعيل الفرع'
+            : 'Branch Enabled'
+          : isAr
+          ? 'تم تعطيل الفرع'
+          : 'Branch Disabled',
+        `${branch.branchName} (${branch.branchCode})`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر تغيير حالة الفرع' : 'Unable to Change Branch Status',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
+  };
+
+  const handleConfirmDeleteBranch = async () => {
+    if (!deleteBranchTarget) return;
+    setDeletingBranch(true);
+    try {
+      const updated = await deleteBranchApi(
+        deleteBranchTarget.branchId,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      const removedLabel = `${deleteBranchTarget.branchName} (${deleteBranchTarget.branchCode})`;
+      setBranchRows(updated);
+      setDeleteBranchTarget(null);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      toast.success(isAr ? 'تم حذف الفرع' : 'Branch Deleted', removedLabel);
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حذف الفرع' : 'Unable to Delete Branch',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setDeletingBranch(false);
+    }
+  };
+
+  const openAddEmployeeModal = () => {
+    setEditingEmpId(null);
+    setEmpStaffId('');
+    setEmpNameEn('');
+    setEmpNameAr('');
+    setEmpEmail('');
+    setEmpMobile('');
+    setEmpRole('Employee');
+    setEmpRoleTitle('Employee');
+    setEmpPassword('');
+    setEmpCanCustomizeTheme(false);
+    setEmpIsActive(true);
+    const firstActiveBranch = branchRows.find((b) => b.isActive)?.branchId;
+    setEmpBranchIds(firstActiveBranch ? [firstActiveBranch] : []);
+    setEmpDefaultBranchId(firstActiveBranch ?? null);
+    setEmpModalOpen(true);
+  };
+
+  const openEditEmployeeModal = (emp: StaffBranchAssignmentItem) => {
+    setEditingEmpId(emp.userDbId);
+    setEmpStaffId(emp.staffId);
+    setEmpNameEn(emp.displayName);
+    setEmpNameAr(emp.displayNameAr || '');
+    setEmpEmail(emp.email);
+    setEmpMobile(emp.mobileNumber || '');
+    setEmpRole(emp.role || 'Employee');
+    setEmpRoleTitle(emp.roleTitle || emp.role || 'Employee');
+    setEmpPassword('');
+    setEmpCanCustomizeTheme(Boolean(emp.canCustomizeTheme));
+    setEmpIsActive(emp.isActive);
+    setEmpBranchIds([...(emp.allocatedBranchIds || [])]);
+    setEmpDefaultBranchId(emp.defaultBranchId ?? emp.allocatedBranchIds?.[0] ?? null);
+    setEmpModalOpen(true);
+  };
+
+  const handleSaveEmployee = async () => {
+    if (!empStaffId.trim() || !empNameEn.trim() || !empEmail.trim()) {
+      toast.warning(
+        isAr ? 'بيانات الموظف مطلوبة' : 'Employee Details Required',
+        isAr
+          ? 'يرجى إدخال الرقم الوظيفي والاسم والبريد الإلكتروني.'
+          : 'Please enter Staff ID, Employee Name, and Corporate Email.'
+      );
+      return;
+    }
+    setSavingEmp(true);
+    try {
+      const chosenDef =
+        empDefaultBranchId && empBranchIds.includes(empDefaultBranchId)
+          ? empDefaultBranchId
+          : empBranchIds[0] ?? null;
+
+      const updatedStaff = await saveEmployeeApi(
+        {
+          userDbId: editingEmpId,
+          staffId: empStaffId.trim().toUpperCase(),
+          displayName: empNameEn.trim(),
+          displayNameAr: empNameAr.trim() || empNameEn.trim(),
+          email: empEmail.trim().toLowerCase(),
+          mobileNumber: empMobile.trim() || null,
+          role: empRole,
+          roleTitle: empRoleTitle.trim() || empRole,
+          password: empPassword.trim() || null,
+          canCustomizeTheme: empCanCustomizeTheme,
+          isActive: empIsActive,
+          branchIds: empBranchIds,
+          defaultBranchId: chosenDef,
+        },
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setStaffAssignments(updatedStaff);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      setEmpModalOpen(false);
+      toast.success(
+        editingEmpId
+          ? isAr
+            ? 'تم تحديث بيانات الموظف'
+            : 'Employee Updated'
+          : isAr
+          ? 'تمت إضافة الموظف بنجاح'
+          : 'New Employee Added',
+        `${empNameEn.trim()} (${empStaffId.trim().toUpperCase()})`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حفظ بيانات الموظف' : 'Unable to Save Employee',
+        err instanceof Error ? err.message : 'Please check employee details and try again.'
+      );
+    } finally {
+      setSavingEmp(false);
+    }
+  };
+
+  const handleToggleEmployeeStatus = async (emp: StaffBranchAssignmentItem) => {
+    const nextActive = !emp.isActive;
+    try {
+      const updatedStaff = await toggleEmployeeStatusApi(
+        emp.userDbId,
+        nextActive,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      setStaffAssignments(updatedStaff);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      toast.info(
+        nextActive
+          ? isAr
+            ? 'تم تفعيل حساب الموظف'
+            : 'Employee Enabled'
+          : isAr
+          ? 'تم تعطيل حساب الموظف'
+          : 'Employee Disabled',
+        `${emp.displayName} (${emp.staffId})`
+      );
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر تغيير حالة الموظف' : 'Unable to Change Employee Status',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    }
+  };
+
+  const handleConfirmDeleteEmployee = async () => {
+    if (!deleteEmpTarget) return;
+    setDeletingEmp(true);
+    try {
+      const updatedStaff = await deleteEmployeeApi(
+        deleteEmpTarget.userDbId,
+        userRole === 'SuperAdmin' ? 'SuperAdmin' : userRole
+      );
+      const removedLabel = `${deleteEmpTarget.displayName} (${deleteEmpTarget.staffId})`;
+      setStaffAssignments(updatedStaff);
+      setDeleteEmpTarget(null);
+      await reloadBranchesAndStaff();
+      await refreshPublicConfig();
+      toast.success(isAr ? 'تم حذف الموظف' : 'Employee Deleted', removedLabel);
+    } catch (err) {
+      toast.danger(
+        isAr ? 'تعذر حذف الموظف' : 'Unable to Delete Employee',
+        err instanceof Error ? err.message : 'Please try again.'
+      );
+    } finally {
+      setDeletingEmp(false);
+    }
+  };
 
   const handleSaveDefaultValuesTable = async () => {
     setSavingDefaults(true);
@@ -982,47 +1433,301 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
             },
             {
               id: 'db-branches',
-              label: isAr ? '6. الشركات والفروع (DB)' : '6. Companies & Branches (DB)',
+              label: isAr ? '6. الشركات والفروع النشطة' : '6. Active Companies & Branches',
               content: (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <Alert variant="info" title={isAr ? 'الفروع من قاعدة البيانات فقط' : '100% SQL Server Driven Branches (dbo.Companies & dbo.Branches)'}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Building2 size={16} />
-                      <span>
-                        All post-sign-in branch selections and header labels read directly from{' '}
-                        <code>dbo.Companies</code>, <code>dbo.Branches</code>, and{' '}
-                        <code>dbo.UserBranchAllocations</code> — zero hardcoded branches in UI code (Client CR 2.5 &amp; 5.1).
-                      </span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Building2 size={18} style={{ color: 'var(--ug-primary)' }} />
+                      <div>
+                        <strong style={{ fontSize: '0.96rem', color: 'var(--ug-text)' }}>
+                          {isAr ? 'الشركات والفروع النشطة' : 'Active Companies & Branches'}
+                        </strong>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
+                          {isAr
+                            ? 'إضافة وتعديل الفروع وتعيين الموظفين للفروع المسموح لهم بالدخول إليها.'
+                            : 'Manage company branches and assign employees to their permitted operational branches.'}
+                        </div>
+                      </div>
                     </div>
-                  </Alert>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Users size={14} />}
+                        onClick={() => openAssignEmployeesForBranch()}
+                      >
+                        {isAr ? 'تعيين الموظفين للفروع' : 'Assign Employees to Branch'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        icon={<Plus size={14} />}
+                        onClick={openAddBranchModal}
+                      >
+                        {isAr ? 'إضافة فرع جديد' : 'Add Branch'}
+                      </Button>
+                    </div>
+                  </div>
 
                   <DataTable
-                    title="SQL Server Active Companies & Branches"
+                    title={isAr ? 'الشركات والفروع النشطة' : 'Active Companies & Branches'}
                     columns={[
-                      { key: 'branchCode', header: 'Branch Code', sortable: true },
-                      { key: 'companyName', header: 'Company Name', sortable: true },
-                      { key: 'crNumber', header: 'Company CR', sortable: true },
-                      { key: 'branchName', header: 'Branch Name', sortable: true },
-                      { key: 'city', header: 'City', sortable: true },
+                      { key: 'branchCode', header: isAr ? 'رمز الفرع' : 'Branch Code', sortable: true },
+                      { key: 'companyName', header: isAr ? 'اسم الشركة' : 'Company Name', sortable: true },
+                      { key: 'crNumber', header: isAr ? 'السجل التجاري' : 'Company CR', sortable: true },
+                      {
+                        key: 'branchName',
+                        header: isAr ? 'اسم الفرع' : 'Branch Name',
+                        sortable: true,
+                        render: (r) => (
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{isAr && r.branchNameAr ? r.branchNameAr : r.branchName}</div>
+                            {r.branchNameAr && r.branchNameAr !== r.branchName && (
+                              <div style={{ fontSize: '0.76rem', color: 'var(--ug-muted)' }}>
+                                {isAr ? r.branchName : r.branchNameAr}
+                              </div>
+                            )}
+                          </div>
+                        ),
+                      },
+                      { key: 'city', header: isAr ? 'المدينة' : 'City', sortable: true },
                       {
                         key: 'isHeadOffice',
-                        header: 'Type',
+                        header: isAr ? 'النوع' : 'Type',
                         render: (r) =>
                           r.isHeadOffice ? (
-                            <Badge variant="primary">Head Office</Badge>
+                            <Badge variant="primary">{isAr ? 'المقر الرئيسي' : 'Head Office'}</Badge>
                           ) : (
-                            <Badge variant="info">Branch</Badge>
+                            <Badge variant="info">{isAr ? 'فرع' : 'Branch'}</Badge>
+                          ),
+                      },
+                      {
+                        key: 'isActive',
+                        header: isAr ? 'الحالة' : 'Status',
+                        render: (r) =>
+                          r.isActive ? (
+                            <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>
+                          ) : (
+                            <Badge variant="warning">{isAr ? 'غير نشط' : 'Inactive'}</Badge>
                           ),
                       },
                       {
                         key: 'allocatedStaffCount',
-                        header: 'Allocated Users',
-                        align: 'end',
+                        header: isAr ? 'الموظفون المعينون' : 'Assigned Employees',
                         sortable: true,
+                        render: (r) => {
+                          const names = r.allocatedStaffNames ?? [];
+                          if (names.length === 0) {
+                            return <span style={{ color: 'var(--ug-muted)', fontSize: '0.82rem' }}>{isAr ? 'لا يوجد (0)' : 'None (0)'}</span>;
+                          }
+                          return (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                              <Badge variant="primary">{names.length}</Badge>
+                              <span style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
+                                {names.slice(0, 2).join(', ')}
+                                {names.length > 2 ? ` +${names.length - 2} more` : ''}
+                              </span>
+                            </div>
+                          );
+                        },
                       },
                     ] as DataColumn<BranchOverviewItem & { id: number }>[]}
                     data={branchRows.map((b) => ({ ...b, id: b.branchId }))}
                     pageSize={10}
+                    actions={(row) => (
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          icon={<UserCheck size={13} />}
+                          onClick={() => openAssignEmployeesForBranch(row)}
+                        >
+                          {isAr ? 'الموظفون' : 'Assign Staff'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          icon={<Pencil size={13} />}
+                          onClick={() => openEditBranchModal(row)}
+                        >
+                          {isAr ? 'تعديل' : 'Edit'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          icon={row.isActive ? <Ban size={13} /> : <CheckCircle2 size={13} />}
+                          onClick={() => handleToggleBranchStatus(row)}
+                        >
+                          {row.isActive ? (isAr ? 'تعطيل' : 'Disable') : isAr ? 'تفعيل' : 'Enable'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger-ghost"
+                          size="sm"
+                          icon={<Trash2 size={13} />}
+                          onClick={() => setDeleteBranchTarget(row)}
+                        >
+                          {isAr ? 'حذف' : 'Delete'}
+                        </Button>
+                      </div>
+                    )}
+                  />
+
+                  {/* Employees & Branch Assignments Header + Table */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                      marginTop: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Users size={18} style={{ color: 'var(--ug-primary)' }} />
+                      <div>
+                        <strong style={{ fontSize: '0.96rem', color: 'var(--ug-text)' }}>
+                          {isAr ? 'الموظفون وتعيينات الفروع' : 'Employees & Branch Assignments'}
+                        </strong>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
+                          {isAr
+                            ? 'إضافة وتعديل وتعطيل وحذف حسابات الموظفين وتحديد الفروع المخصصة لكل موظف.'
+                            : 'Add, edit, disable, or delete employees and manage their assigned branches.'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      icon={<UserPlus size={14} />}
+                      onClick={openAddEmployeeModal}
+                    >
+                      {isAr ? 'إضافة موظف جديد' : 'Add Employee'}
+                    </Button>
+                  </div>
+
+                  <DataTable
+                    title={isAr ? 'الموظفون وتعيينات الفروع' : 'Employees & Branch Assignments'}
+                    columns={[
+                      { key: 'staffId', header: isAr ? 'الرقم الوظيفي' : 'Staff ID', sortable: true },
+                      {
+                        key: 'displayName',
+                        header: isAr ? 'اسم الموظف' : 'Employee Name',
+                        sortable: true,
+                        render: (s) => (
+                          <div style={{ opacity: s.isActive ? 1 : 0.65 }}>
+                            <div style={{ fontWeight: 600 }}>{isAr && s.displayNameAr ? s.displayNameAr : s.displayName}</div>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--ug-muted)' }}>
+                              {s.email}
+                              {s.mobileNumber ? ` • ${s.mobileNumber}` : ''}
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: 'roleTitle',
+                        header: isAr ? 'الدور الوظيفي' : 'Role',
+                        sortable: true,
+                        render: (s) => <Badge variant="info">{s.roleTitle || s.role}</Badge>,
+                      },
+                      {
+                        key: 'isActive',
+                        header: isAr ? 'الحالة' : 'Status',
+                        sortable: true,
+                        render: (s) =>
+                          s.isActive ? (
+                            <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>
+                          ) : (
+                            <Badge variant="warning">{isAr ? 'معطل' : 'Disabled'}</Badge>
+                          ),
+                      },
+                      {
+                        key: 'allocatedBranchNames',
+                        header: isAr ? 'الفروع المعينة' : 'Assigned Branches',
+                        render: (s) => {
+                          if (!s.allocatedBranchIds || s.allocatedBranchIds.length === 0) {
+                            return <Badge variant="warning">{isAr ? 'غير معين لأي فرع' : 'No Branch Assigned'}</Badge>;
+                          }
+                          return (
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {s.allocatedBranchIds.map((bid, idx) => {
+                                const bLabel =
+                                  branchRows.find((b) => b.branchId === bid)?.branchName ??
+                                  s.allocatedBranchNames[idx] ??
+                                  `Branch #${bid}`;
+                                const isDef = s.defaultBranchId === bid;
+                                return (
+                                  <Badge key={bid} variant={isDef ? 'primary' : 'info'}>
+                                    {bLabel}
+                                    {isDef ? (isAr ? ' (افتراضي)' : ' ★') : ''}
+                                  </Badge>
+                                );
+                              })}
+                            </div>
+                          );
+                        },
+                      },
+                    ] as DataColumn<StaffBranchAssignmentItem & { id: number }>[]}
+                    data={staffAssignments.map((s) => ({ ...s, id: s.userDbId }))}
+                    pageSize={10}
+                    actions={(emp) => (
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          icon={<Building2 size={13} />}
+                          onClick={() => openAssignBranchesForEmployee(emp)}
+                        >
+                          {isAr ? 'الفروع' : 'Branches'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          icon={<Pencil size={13} />}
+                          onClick={() => openEditEmployeeModal(emp)}
+                        >
+                          {isAr ? 'تعديل' : 'Edit'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          icon={emp.isActive ? <Ban size={13} /> : <CheckCircle2 size={13} />}
+                          onClick={() => handleToggleEmployeeStatus(emp)}
+                        >
+                          {emp.isActive ? (isAr ? 'تعطيل' : 'Disable') : isAr ? 'تفعيل' : 'Enable'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger-ghost"
+                          size="sm"
+                          icon={<Trash2 size={13} />}
+                          onClick={() => setDeleteEmpTarget(emp)}
+                        >
+                          {isAr ? 'حذف' : 'Delete'}
+                        </Button>
+                      </div>
+                    )}
                   />
                 </div>
               ),
@@ -1063,6 +1768,695 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
           </span>
         </div>
       </Card>
+
+      {/* ====================================================================
+          MODAL 1: ADD / EDIT BRANCH
+          ==================================================================== */}
+      <Modal
+        open={branchModalOpen}
+        onClose={() => setBranchModalOpen(false)}
+        title={
+          editingBranchId
+            ? isAr
+              ? 'تعديل بيانات الفرع'
+              : 'Edit Branch'
+            : isAr
+            ? 'إضافة فرع جديد'
+            : 'Add New Branch'
+        }
+        size="md"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setBranchModalOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={savingBranch}
+              icon={<Save size={14} />}
+              onClick={handleSaveBranch}
+            >
+              {savingBranch
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : editingBranchId
+                ? isAr
+                  ? 'حفظ التعديلات'
+                  : 'Update Branch'
+                : isAr
+                ? 'إضافة الفرع'
+                : 'Create Branch'}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <SelectControl
+            label={isAr ? 'الشركة التابعة' : 'Company'}
+            required
+            searchable={false}
+            clearable={false}
+            options={companies.map((c) => ({
+              value: String(c.companyId),
+              label: `${c.companyName} (${c.crNumber})`,
+            }))}
+            value={formCompanyId}
+            onChange={(val) => setFormCompanyId(String(val))}
+          />
+
+          <div className="ug-grid-2">
+            <TextInput
+              label={isAr ? 'رمز الفرع' : 'Branch Code'}
+              required
+              placeholder="e.g. BR-JUFFAIR"
+              value={formBranchCode}
+              onChange={(e) => setFormBranchCode(e.target.value.toUpperCase())}
+            />
+            <TextInput
+              label={isAr ? 'المدينة / الموقع' : 'City / Location'}
+              required
+              placeholder="e.g. Juffair"
+              value={formCity}
+              onChange={(e) => setFormCity(e.target.value)}
+            />
+          </div>
+
+          <TextInput
+            label={isAr ? 'اسم الفرع (بالإنجليزية)' : 'Branch Name (English)'}
+            required
+            placeholder="e.g. Juffair Branch"
+            value={formBranchName}
+            onChange={(e) => setFormBranchName(e.target.value)}
+          />
+
+          <TextInput
+            label={isAr ? 'اسم الفرع (بالعربية)' : 'Branch Name (Arabic)'}
+            placeholder="مثال: فرع الجفير"
+            value={formBranchNameAr}
+            onChange={(e) => setFormBranchNameAr(e.target.value)}
+          />
+
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: 'var(--ug-surface-alt)',
+              border: '1px solid var(--ug-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <SwitchToggle
+              label={isAr ? 'تعيين كمقر رئيسي للشركة' : 'Mark as Head Office Branch'}
+              checked={formIsHeadOffice}
+              onChange={setFormIsHeadOffice}
+            />
+            <SwitchToggle
+              label={isAr ? 'الفرع نشط ومتاح للدخول' : 'Branch Active (Available on Sign-In)'}
+              checked={formIsActive}
+              onChange={setFormIsActive}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      {/* ====================================================================
+          MODAL 2: ASSIGN EMPLOYEES TO A SELECTED BRANCH
+          ==================================================================== */}
+      <Modal
+        open={assignBranchModalOpen}
+        onClose={() => setAssignBranchModalOpen(false)}
+        title={isAr ? 'تعيين الموظفين للفرع' : 'Assign Employees to Branch'}
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setAssignBranchModalOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={savingBranchStaff}
+              icon={<Save size={14} />}
+              onClick={handleSaveEmployeesForBranch}
+            >
+              {savingBranchStaff
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : isAr
+                ? `حفظ التعيينات (${selectedUserIdsForBranch.length})`
+                : `Save Branch Staff (${selectedUserIdsForBranch.length})`}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <SelectControl
+            label={isAr ? 'اختر الفرع' : 'Select Branch'}
+            required
+            searchable
+            clearable={false}
+            options={branchRows.map((b) => ({
+              value: String(b.branchId),
+              label: `${b.branchName} (${b.branchCode}) — ${b.companyName}`,
+            }))}
+            value={targetBranchId}
+            onChange={(val) => handleTargetBranchChange(String(val))}
+          />
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-end',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <TextInput
+                label={isAr ? 'بحث عن موظف' : 'Filter Employees'}
+                placeholder={isAr ? 'ابحث بالاسم أو الرقم الوظيفي...' : 'Search by name, Staff ID, or role...'}
+                value={staffFilterQuery}
+                onChange={(e) => setStaffFilterQuery(e.target.value)}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setSelectedUserIdsForBranch(staffAssignments.map((s) => s.userDbId))}
+              >
+                {isAr ? 'تحديد الكل' : 'Select All'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedUserIdsForBranch([])}
+              >
+                {isAr ? 'إلغاء التحديد' : 'Clear All'}
+              </Button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              maxHeight: 320,
+              overflowY: 'auto',
+              border: '1px solid var(--ug-border)',
+              borderRadius: 10,
+              padding: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              background: 'var(--ug-surface-alt)',
+            }}
+          >
+            {staffAssignments
+              .filter((emp) => {
+                const q = staffFilterQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  emp.displayName.toLowerCase().includes(q) ||
+                  emp.staffId.toLowerCase().includes(q) ||
+                  emp.email.toLowerCase().includes(q) ||
+                  emp.roleTitle.toLowerCase().includes(q)
+                );
+              })
+              .map((emp) => {
+                const checked = selectedUserIdsForBranch.includes(emp.userDbId);
+                return (
+                  <div
+                    key={emp.userDbId}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: `1px solid ${checked ? 'var(--ug-primary)' : 'var(--ug-border)'}`,
+                      background: checked ? 'var(--ug-primary-soft)' : 'var(--ug-surface)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      onChange={(nextChecked) => {
+                        setSelectedUserIdsForBranch((prev) =>
+                          nextChecked
+                            ? [...prev, emp.userDbId]
+                            : prev.filter((id) => id !== emp.userDbId)
+                        );
+                      }}
+                      label={`${emp.displayName} (${emp.staffId})`}
+                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--ug-muted)' }}>{emp.email}</span>
+                      <Badge variant="info">{emp.roleTitle || emp.role}</Badge>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      </Modal>
+
+      {/* ====================================================================
+          MODAL 3: ASSIGN MULTIPLE BRANCHES & DEFAULT BRANCH FOR AN EMPLOYEE
+          ==================================================================== */}
+      <Modal
+        open={assignEmployeeModalOpen}
+        onClose={() => setAssignEmployeeModalOpen(false)}
+        title={
+          targetEmployee
+            ? `${isAr ? 'تحديد الفروع للموظف:' : 'Assign Branches —'} ${targetEmployee.displayName} (${targetEmployee.staffId})`
+            : isAr
+            ? 'تحديد فروع الموظف'
+            : 'Assign Employee Branches'
+        }
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setAssignEmployeeModalOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={savingEmployeeBranches}
+              icon={<Save size={14} />}
+              onClick={handleSaveBranchesForEmployee}
+            >
+              {savingEmployeeBranches
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : isAr
+                ? 'حفظ فروع الموظف'
+                : 'Save Employee Branches'}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div
+            style={{
+              maxHeight: 320,
+              overflowY: 'auto',
+              border: '1px solid var(--ug-border)',
+              borderRadius: 10,
+              padding: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              background: 'var(--ug-surface-alt)',
+            }}
+          >
+            {branchRows
+              .filter((b) => b.isActive)
+              .map((b) => {
+                const checked = selectedBranchIdsForEmp.includes(b.branchId);
+                const isDefault = defaultBranchIdForEmp === b.branchId;
+                return (
+                  <div
+                    key={b.branchId}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: `1px solid ${checked ? 'var(--ug-primary)' : 'var(--ug-border)'}`,
+                      background: checked ? 'var(--ug-primary-soft)' : 'var(--ug-surface)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      onChange={(nextChecked) => {
+                        setSelectedBranchIdsForEmp((prev) => {
+                          const updated = nextChecked
+                            ? [...prev, b.branchId]
+                            : prev.filter((id) => id !== b.branchId);
+                          if (!nextChecked && defaultBranchIdForEmp === b.branchId) {
+                            setDefaultBranchIdForEmp(updated[0] ?? null);
+                          } else if (nextChecked && updated.length === 1) {
+                            setDefaultBranchIdForEmp(b.branchId);
+                          }
+                          return updated;
+                        });
+                      }}
+                      label={`${b.branchName} (${b.branchCode}) — ${b.companyName}`}
+                    />
+
+                    {checked && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isDefault ? 'primary' : 'secondary'}
+                        onClick={() => setDefaultBranchIdForEmp(b.branchId)}
+                      >
+                        {isDefault
+                          ? isAr
+                            ? 'الفرع الافتراضي ★'
+                            : 'Default Branch ★'
+                          : isAr
+                          ? 'تعيين كافتراضي'
+                          : 'Set as Default'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      </Modal>
+
+      {/* ====================================================================
+          MODAL 4: ADD / EDIT EMPLOYEE (WITH BRANCH ALLOCATION)
+          ==================================================================== */}
+      <Modal
+        open={empModalOpen}
+        onClose={() => setEmpModalOpen(false)}
+        title={
+          editingEmpId
+            ? isAr
+              ? 'تعديل بيانات الموظف'
+              : 'Edit Employee'
+            : isAr
+            ? 'إضافة موظف جديد'
+            : 'Add New Employee'
+        }
+        size="lg"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setEmpModalOpen(false)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={savingEmp}
+              icon={<Save size={14} />}
+              onClick={handleSaveEmployee}
+            >
+              {savingEmp
+                ? isAr
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : editingEmpId
+                ? isAr
+                  ? 'حفظ تعديلات الموظف'
+                  : 'Update Employee'
+                : isAr
+                ? 'إضافة الموظف'
+                : 'Create Employee'}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="ug-grid-2">
+            <TextInput
+              label={isAr ? 'الرقم الوظيفي (Staff ID)' : 'Staff ID'}
+              required
+              placeholder="e.g. EMP-1025"
+              value={empStaffId}
+              onChange={(e) => setEmpStaffId(e.target.value.toUpperCase())}
+            />
+            <TextInput
+              label={isAr ? 'البريد الإلكتروني الرسمي' : 'Corporate Email'}
+              required
+              placeholder="e.g. name@uniglobal.bh"
+              value={empEmail}
+              onChange={(e) => setEmpEmail(e.target.value)}
+            />
+          </div>
+
+          <div className="ug-grid-2">
+            <TextInput
+              label={isAr ? 'اسم الموظف (بالإنجليزية)' : 'Employee Name (English)'}
+              required
+              placeholder="e.g. Mariam Al-Zayani"
+              value={empNameEn}
+              onChange={(e) => setEmpNameEn(e.target.value)}
+            />
+            <TextInput
+              label={isAr ? 'اسم الموظف (بالعربية)' : 'Employee Name (Arabic)'}
+              placeholder="مثال: مريم الزياني"
+              value={empNameAr}
+              onChange={(e) => setEmpNameAr(e.target.value)}
+            />
+          </div>
+
+          <div className="ug-grid-2">
+            <TextInput
+              label={isAr ? 'رقم الجوال المسجل (لرمز التحقق OTP)' : 'Registered Mobile Number (for OTP)'}
+              placeholder="e.g. 39445566"
+              value={empMobile}
+              onChange={(e) => setEmpMobile(e.target.value)}
+            />
+            <TextInput
+              label={
+                editingEmpId
+                  ? isAr
+                    ? 'تعيين كلمة مرور جديدة (اختياري)'
+                    : 'New Password (leave blank to keep current)'
+                  : isAr
+                  ? 'كلمة المرور المبدئية (الافتراضي: Prompt@2026)'
+                  : 'Initial Password (default: Prompt@2026)'
+              }
+              type="password"
+              placeholder={editingEmpId ? 'Leave empty to keep unchanged' : 'Prompt@2026'}
+              value={empPassword}
+              onChange={(e) => setEmpPassword(e.target.value)}
+            />
+          </div>
+
+          <div className="ug-grid-2">
+            <SelectControl
+              label={isAr ? 'الصلاحية في النظام' : 'System Access Role'}
+              required
+              searchable={false}
+              clearable={false}
+              options={[
+                { value: 'Employee', label: 'Employee' },
+                { value: 'HRManager', label: 'HR Manager' },
+                { value: 'PayrollManager', label: 'Payroll Manager' },
+                { value: 'SuperAdmin', label: 'SuperAdmin' },
+              ]}
+              value={empRole}
+              onChange={(val) => {
+                const r = String(val);
+                setEmpRole(r);
+                if (!editingEmpId) {
+                  setEmpRoleTitle(
+                    r === 'SuperAdmin'
+                      ? 'System SuperAdmin'
+                      : r === 'HRManager'
+                      ? 'HR Manager'
+                      : r === 'PayrollManager'
+                      ? 'Payroll Specialist'
+                      : 'Employee'
+                  );
+                }
+              }}
+            />
+            <TextInput
+              label={isAr ? 'المسمى الوظيفي' : 'Job / Role Title'}
+              placeholder="e.g. Senior HR Specialist"
+              value={empRoleTitle}
+              onChange={(e) => setEmpRoleTitle(e.target.value)}
+            />
+          </div>
+
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: 'var(--ug-surface-alt)',
+              border: '1px solid var(--ug-border)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <SwitchToggle
+              label={isAr ? 'السماح بتخصيص ألوان الواجهة (Customize)' : 'Allow Dashboard Theme Colour Customization'}
+              checked={empCanCustomizeTheme}
+              onChange={setEmpCanCustomizeTheme}
+            />
+            <SwitchToggle
+              label={isAr ? 'حساب الموظف نشط (مسموح له بتسجيل الدخول)' : 'Employee Account Active (Permitted to Sign In)'}
+              checked={empIsActive}
+              onChange={setEmpIsActive}
+            />
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 8, color: 'var(--ug-text)' }}>
+              {isAr ? 'الفروع المعينة للموظف:' : 'Assigned Branches:'}
+            </div>
+            <div
+              style={{
+                maxHeight: 200,
+                overflowY: 'auto',
+                border: '1px solid var(--ug-border)',
+                borderRadius: 10,
+                padding: 10,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                background: 'var(--ug-surface-alt)',
+              }}
+            >
+              {branchRows
+                .filter((b) => b.isActive)
+                .map((b) => {
+                  const checked = empBranchIds.includes(b.branchId);
+                  const isDef = empDefaultBranchId === b.branchId;
+                  return (
+                    <div
+                      key={b.branchId}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        border: `1px solid ${checked ? 'var(--ug-primary)' : 'var(--ug-border)'}`,
+                        background: checked ? 'var(--ug-primary-soft)' : 'var(--ug-surface)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onChange={(nextChecked) => {
+                          setEmpBranchIds((prev) => {
+                            const updated = nextChecked
+                              ? [...prev, b.branchId]
+                              : prev.filter((id) => id !== b.branchId);
+                            if (!nextChecked && empDefaultBranchId === b.branchId) {
+                              setEmpDefaultBranchId(updated[0] ?? null);
+                            } else if (nextChecked && updated.length === 1) {
+                              setEmpDefaultBranchId(b.branchId);
+                            }
+                            return updated;
+                          });
+                        }}
+                        label={`${b.branchName} (${b.branchCode}) — ${b.companyName}`}
+                      />
+                      {checked && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isDef ? 'primary' : 'secondary'}
+                          onClick={() => setEmpDefaultBranchId(b.branchId)}
+                        >
+                          {isDef ? (isAr ? 'الافتراضي ★' : 'Default ★') : isAr ? 'تعيين كافتراضي' : 'Set Default'}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ====================================================================
+          MODAL 5: DELETE BRANCH CONFIRMATION
+          ==================================================================== */}
+      <Modal
+        open={Boolean(deleteBranchTarget)}
+        onClose={() => setDeleteBranchTarget(null)}
+        title={isAr ? 'تأكيد حذف الفرع' : 'Confirm Delete Branch'}
+        size="sm"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setDeleteBranchTarget(null)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deletingBranch}
+              icon={<Trash2 size={14} />}
+              onClick={handleConfirmDeleteBranch}
+            >
+              {deletingBranch ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Delete Branch'}
+            </Button>
+          </>
+        }
+      >
+        {deleteBranchTarget && (
+          <div style={{ fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--ug-text)' }}>
+            {isAr ? (
+              <>
+                هل أنت متأكد من حذف الفرع <strong>{deleteBranchTarget.branchName}</strong> (
+                <code>{deleteBranchTarget.branchCode}</code>)؟ سيتم إزالة جميع تعيينات الموظفين المرتبطة بهذا الفرع.
+              </>
+            ) : (
+              <>
+                Are you sure you want to delete branch <strong>{deleteBranchTarget.branchName}</strong> (
+                <code>{deleteBranchTarget.branchCode}</code>)? All employee branch allocations linked to this branch will also be removed.
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* ====================================================================
+          MODAL 6: DELETE EMPLOYEE CONFIRMATION
+          ==================================================================== */}
+      <Modal
+        open={Boolean(deleteEmpTarget)}
+        onClose={() => setDeleteEmpTarget(null)}
+        title={isAr ? 'تأكيد حذف الموظف' : 'Confirm Delete Employee'}
+        size="sm"
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setDeleteEmpTarget(null)}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deletingEmp}
+              icon={<Trash2 size={14} />}
+              onClick={handleConfirmDeleteEmployee}
+            >
+              {deletingEmp ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Delete Employee'}
+            </Button>
+          </>
+        }
+      >
+        {deleteEmpTarget && (
+          <div style={{ fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--ug-text)' }}>
+            {isAr ? (
+              <>
+                هل أنت متأكد من حذف الموظف <strong>{deleteEmpTarget.displayName}</strong> (
+                <code>{deleteEmpTarget.staffId}</code>)؟
+              </>
+            ) : (
+              <>
+                Are you sure you want to permanently delete employee{' '}
+                <strong>{deleteEmpTarget.displayName}</strong> (<code>{deleteEmpTarget.staffId}</code>)? Tip: Use{' '}
+                <strong>Disable</strong> instead if you only want to suspend sign-in access temporarily.
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

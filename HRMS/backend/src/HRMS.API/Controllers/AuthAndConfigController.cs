@@ -56,13 +56,203 @@ public class AuthAndConfigController : ControllerBase
     }
 
     /// <summary>
-    /// Lists all SQL Server Companies & Branches (dbo.Companies + dbo.Branches) with allocated user counts.
+    /// Lists all active Companies & Branches with allocated staff counts and names.
     /// </summary>
     [HttpGet("branches")]
     public async Task<ActionResult<List<BranchOverviewItemDto>>> GetBranches(CancellationToken ct)
     {
         var branches = await _svc.GetBranchesOverviewAsync(ct);
         return Ok(branches);
+    }
+
+    /// <summary>
+    /// Lists active Companies for Branch creation/editing.
+    /// </summary>
+    [HttpGet("companies")]
+    public async Task<ActionResult<List<CompanyItemDto>>> GetCompanies(CancellationToken ct)
+    {
+        var companies = await _svc.GetCompaniesAsync(ct);
+        return Ok(companies);
+    }
+
+    /// <summary>
+    /// Creates or updates a Branch in dbo.Branches (SuperAdmin / HRManager).
+    /// </summary>
+    [HttpPost("branches")]
+    public async Task<ActionResult<List<BranchOverviewItemDto>>> SaveBranch(
+        [FromBody] SaveBranchRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.SaveBranchAsync(request, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Enables or disables a Branch in dbo.Branches.
+    /// </summary>
+    [HttpPatch("branches/{branchId:int}/status")]
+    public async Task<ActionResult<List<BranchOverviewItemDto>>> SetBranchStatus(
+        int branchId,
+        [FromBody] ToggleActiveStatusRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.SetBranchActiveStatusAsync(branchId, request.IsActive, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Deletes a Branch from dbo.Branches and removes its user allocations.
+    /// </summary>
+    [HttpDelete("branches/{branchId:int}")]
+    public async Task<ActionResult<List<BranchOverviewItemDto>>> DeleteBranch(
+        int branchId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.DeleteBranchAsync(branchId, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Lists all Employees (active & disabled) with their allocated Branches and Default Branch.
+    /// </summary>
+    [HttpGet("branch-assignments")]
+    public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> GetStaffBranchAssignments(CancellationToken ct)
+    {
+        var list = await _svc.GetStaffBranchAssignmentsAsync(ct);
+        return Ok(list);
+    }
+
+    /// <summary>
+    /// Creates or updates an Employee in dbo.AppUsers (including optional branch allocations).
+    /// </summary>
+    [HttpPost("employees")]
+    public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> SaveEmployee(
+        [FromBody] SaveEmployeeRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.SaveEmployeeAsync(request, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Enables or disables an Employee in dbo.AppUsers.
+    /// </summary>
+    [HttpPatch("employees/{userDbId:int}/status")]
+    public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> SetEmployeeStatus(
+        int userDbId,
+        [FromBody] ToggleActiveStatusRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.SetEmployeeActiveStatusAsync(userDbId, request.IsActive, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Deletes an Employee from dbo.AppUsers and removes their branch allocations.
+    /// </summary>
+    [HttpDelete("employees/{userDbId:int}")]
+    public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> DeleteEmployee(
+        int userDbId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.DeleteEmployeeAsync(userDbId, userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Assigns selected Employees to a specific Branch in dbo.UserBranchAllocations.
+    /// </summary>
+    [HttpPut("branches/{branchId:int}/employees")]
+    public async Task<ActionResult<List<BranchOverviewItemDto>>> AssignEmployeesToBranch(
+        int branchId,
+        [FromBody] AssignEmployeesToBranchRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.AssignEmployeesToBranchAsync(branchId, request.UserDbIds ?? new(), userName, ct);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Updates allocated Branches & Default Branch for a specific Employee in dbo.UserBranchAllocations.
+    /// </summary>
+    [HttpPut("employees/{userDbId:int}/branches")]
+    public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> AssignBranchesToEmployee(
+        int userDbId,
+        [FromBody] AssignBranchesToEmployeeRequestDto request,
+        CancellationToken ct)
+    {
+        try
+        {
+            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+            var updated = await _svc.AssignBranchesToEmployeeAsync(
+                userDbId,
+                request.BranchIds ?? new(),
+                request.DefaultBranchId,
+                userName,
+                ct
+            );
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     /// <summary>

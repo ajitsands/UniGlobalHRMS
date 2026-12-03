@@ -78,6 +78,60 @@ export interface BranchOverviewItem {
   companyName: string;
   crNumber: string;
   allocatedStaffCount: number;
+  allocatedUserIds?: number[];
+  allocatedStaffNames?: string[];
+}
+
+export interface CompanyOptionItem {
+  companyId: number;
+  companyCode: string;
+  companyName: string;
+  companyNameAr: string;
+  crNumber: string;
+  isActive: boolean;
+}
+
+export interface SaveBranchPayload {
+  branchId?: number | null;
+  companyId: number;
+  branchCode: string;
+  branchName: string;
+  branchNameAr: string;
+  city: string;
+  isHeadOffice: boolean;
+  isActive: boolean;
+}
+
+export interface StaffBranchAssignmentItem {
+  userDbId: number;
+  staffId: string;
+  displayName: string;
+  displayNameAr: string;
+  email: string;
+  mobileNumber?: string | null;
+  role: string;
+  roleTitle: string;
+  canCustomizeTheme?: boolean;
+  isActive: boolean;
+  defaultBranchId?: number | null;
+  allocatedBranchIds: number[];
+  allocatedBranchNames: string[];
+}
+
+export interface SaveEmployeePayload {
+  userDbId?: number | null;
+  staffId: string;
+  displayName: string;
+  displayNameAr: string;
+  email: string;
+  mobileNumber?: string | null;
+  role: string;
+  roleTitle: string;
+  password?: string | null;
+  canCustomizeTheme: boolean;
+  isActive: boolean;
+  branchIds?: number[];
+  defaultBranchId?: number | null;
 }
 
 async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -150,8 +204,181 @@ export async function fetchBranchesOverview(): Promise<BranchOverviewItem[]> {
     cache: 'no-store',
     headers: { Accept: 'application/json' },
   });
-  if (!res.ok) throw new Error('Unable to load Branches from SQL Server.');
+  if (!res.ok) throw new Error('Unable to load Branches.');
   return (await res.json()) as BranchOverviewItem[];
+}
+
+export async function fetchCompaniesList(): Promise<CompanyOptionItem[]> {
+  const res = await fetch(`/api/v1/companies?_t=${Date.now()}`, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error('Unable to load Companies.');
+  return (await res.json()) as CompanyOptionItem[];
+}
+
+export async function saveBranchApi(
+  payload: SaveBranchPayload,
+  userName = 'SuperAdmin'
+): Promise<BranchOverviewItem[]> {
+  const res = await fetch('/api/v1/branches', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to save branch.'));
+  }
+  return (await res.json()) as BranchOverviewItem[];
+}
+
+export async function toggleBranchStatusApi(
+  branchId: number,
+  isActive: boolean,
+  userName = 'SuperAdmin'
+): Promise<BranchOverviewItem[]> {
+  const res = await fetch(`/api/v1/branches/${branchId}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify({ isActive }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to update branch status.'));
+  }
+  return (await res.json()) as BranchOverviewItem[];
+}
+
+export async function deleteBranchApi(
+  branchId: number,
+  userName = 'SuperAdmin'
+): Promise<BranchOverviewItem[]> {
+  const res = await fetch(`/api/v1/branches/${branchId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to delete branch.'));
+  }
+  return (await res.json()) as BranchOverviewItem[];
+}
+
+export async function fetchStaffBranchAssignments(): Promise<StaffBranchAssignmentItem[]> {
+  const res = await fetch(`/api/v1/branch-assignments?_t=${Date.now()}`, {
+    method: 'GET',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error('Unable to load employee branch assignments.');
+  return (await res.json()) as StaffBranchAssignmentItem[];
+}
+
+export async function saveEmployeeApi(
+  payload: SaveEmployeePayload,
+  userName = 'SuperAdmin'
+): Promise<StaffBranchAssignmentItem[]> {
+  const res = await fetch('/api/v1/employees', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to save employee.'));
+  }
+  return (await res.json()) as StaffBranchAssignmentItem[];
+}
+
+export async function toggleEmployeeStatusApi(
+  userDbId: number,
+  isActive: boolean,
+  userName = 'SuperAdmin'
+): Promise<StaffBranchAssignmentItem[]> {
+  const res = await fetch(`/api/v1/employees/${userDbId}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify({ isActive }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to update employee status.'));
+  }
+  return (await res.json()) as StaffBranchAssignmentItem[];
+}
+
+export async function deleteEmployeeApi(
+  userDbId: number,
+  userName = 'SuperAdmin'
+): Promise<StaffBranchAssignmentItem[]> {
+  const res = await fetch(`/api/v1/employees/${userDbId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to delete employee.'));
+  }
+  return (await res.json()) as StaffBranchAssignmentItem[];
+}
+
+export async function assignEmployeesToBranchApi(
+  branchId: number,
+  userDbIds: number[],
+  userName = 'SuperAdmin'
+): Promise<BranchOverviewItem[]> {
+  const res = await fetch(`/api/v1/branches/${branchId}/employees`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify({ userDbIds }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to assign employees to branch.'));
+  }
+  return (await res.json()) as BranchOverviewItem[];
+}
+
+export async function assignBranchesToEmployeeApi(
+  userDbId: number,
+  branchIds: number[],
+  defaultBranchId?: number | null,
+  userName = 'SuperAdmin'
+): Promise<StaffBranchAssignmentItem[]> {
+  const res = await fetch(`/api/v1/employees/${userDbId}/branches`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-User-Name': userName,
+    },
+    body: JSON.stringify({ branchIds, defaultBranchId }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to update employee branch assignments.'));
+  }
+  return (await res.json()) as StaffBranchAssignmentItem[];
 }
 
 export async function loginWithPasswordApi(

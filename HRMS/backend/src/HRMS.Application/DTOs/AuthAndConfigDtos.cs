@@ -143,4 +143,78 @@ public class BranchOverviewItemDto
     public string CompanyName { get; set; } = string.Empty;
     public string CrNumber { get; set; } = string.Empty;
     public int AllocatedStaffCount { get; set; }
+    public List<int> AllocatedUserIds { get; set; } = new();
+    public List<string> AllocatedStaffNames { get; set; } = new();
+}
+
+public class CompanyItemDto
+{
+    public int CompanyId { get; set; }
+    public string CompanyCode { get; set; } = string.Empty;
+    public string CompanyName { get; set; } = string.Empty;
+    public string CompanyNameAr { get; set; } = string.Empty;
+    public string CrNumber { get; set; } = string.Empty;
+    public bool IsActive { get; set; }
+}
+
+public class SaveBranchRequestDto
+{
+    public int? BranchId { get; set; }
+    public int CompanyId { get; set; }
+    public string BranchCode { get; set; } = string.Empty;
+    public string BranchName { get; set; } = string.Empty;
+    public string BranchNameAr { get; set; } = string.Empty;
+    public string City { get; set; } = string.Empty;
+    public bool IsHeadOffice { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class StaffBranchAssignmentItemDto
+{
+    public int UserDbId { get; set; }
+    public string StaffId { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string DisplayNameAr { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? MobileNumber { get; set; }
+    public string Role { get; set; } = string.Empty;
+    public string RoleTitle { get; set; } = string.Empty;
+    public bool CanCustomizeTheme { get; set; }
+    public bool IsActive { get; set; }
+    public int? DefaultBranchId { get; set; }
+    public List<int> AllocatedBranchIds { get; set; } = new();
+    public List<string> AllocatedBranchNames { get; set; } = new();
+}
+
+public class SaveEmployeeRequestDto
+{
+    public int? UserDbId { get; set; }
+    public string StaffId { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string DisplayNameAr { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? MobileNumber { get; set; }
+    public string Role { get; set; } = "Employee";
+    public string RoleTitle { get; set; } = "Employee";
+    public string? Password { get; set; }
+    public bool CanCustomizeTheme { get; set; }
+    public bool IsActive { get; set; } = true;
+    public List<int>? BranchIds { get; set; }
+    public int? DefaultBranchId { get; set; }
+}
+
+public class ToggleActiveStatusRequestDto
+{
+    public bool IsActive { get; set; }
+}
+
+public class AssignEmployeesToBranchRequestDto
+{
+    public List<int> UserDbIds { get; set; } = new();
+}
+
+public class AssignBranchesToEmployeeRequestDto
+{
+    public List<int> BranchIds { get; set; } = new();
+    public int? DefaultBranchId { get; set; }
 }
