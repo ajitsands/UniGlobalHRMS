@@ -116,11 +116,13 @@ export const SelectControl: React.FC<SelectControlProps> = ({
                 </span>
               ))}
             {!multiple && selectedLabels[0] && (
-              <span style={{ fontSize: '0.963rem', fontWeight: 500 }}>{selectedLabels[0].label}</span>
+              <span style={{ fontSize: '0.963rem', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {selectedLabels[0].label}
+              </span>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--ug-muted)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--ug-muted)', flexShrink: 0 }}>
             {clearable && selectedValues.length > 0 && (
               <X size={14} onClick={handleClear} style={{ cursor: 'pointer' }} />
             )}

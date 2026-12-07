@@ -198,6 +198,18 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const closeDropdownTimerRef = useRef<number | null>(null);
 
+  // Auto-expand parent group in vertical sidebar when a child menu is active
+  useEffect(() => {
+    const parentWithActiveChild = menuItems.find((m) =>
+      m.children?.some((c) => c.id === activeMenuId)
+    );
+    if (parentWithActiveChild) {
+      setExpandedIds((prev) =>
+        prev.includes(parentWithActiveChild.id) ? prev : [...prev, parentWithActiveChild.id]
+      );
+    }
+  }, [activeMenuId, menuItems]);
+
   const openHoverDropdown = (id: string) => {
     if (closeDropdownTimerRef.current !== null) {
       window.clearTimeout(closeDropdownTimerRef.current);
@@ -320,7 +332,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   };
 
   const handleDrop = (targetIdx: number) => {
-    if (dragIdx === null || dragIdx === targetIdx || !isAdmin || isMenuLocked) return;
+    if (dragIdx === null || dragIdx === targetIdx || isMenuLocked) return;
     const copy = [...menuItems];
     const [moved] = copy.splice(dragIdx, 1);
     copy.splice(targetIdx, 0, moved);
@@ -337,7 +349,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     const isAct =
       item.id === activeMenuId || Boolean(item.children?.some((c) => c.id === activeMenuId));
     const isPinned = quickAccessIds.includes(item.id);
-    const canDrag = isAdmin && !isMenuLocked;
+    const canDrag = !isMenuLocked;
 
     // Minimal Icon Rail: hover/click flyout submenu beside the rail
     if (menuLayout === 'minimal' && hasSub) {
@@ -402,6 +414,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div
           key={item.id}
           className="ug-nav-dropdown-wrap"
+          draggable={canDrag}
+          onDragStart={() => setDragIdx(idx)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={() => handleDrop(idx)}
           onMouseEnter={() => openHoverDropdown(item.id)}
           onMouseLeave={scheduleCloseDropdown}
         >

@@ -52,6 +52,53 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-300',
+    version: '3.0.0',
+    type: 'Major',
+    revision: 1,
+    title: 'Milestone 1 Deliverable (D-HRMS-M1) + 100% Dynamic DB Menus + Admin/User Customizable Dashboard',
+    completionDate: '2026-12-04',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Completed SLA Milestone 1 (D-HRMS-M1): 5 Business Units & 4 CR organizational hierarchy, extensible Departments (FrontLine/BackOffice/Manufacturing), Multi-Tenant RBAC Matrix with field-level salary & document confidentiality (Req 3.8.01 & 3.8.07), full Bahrain & Kuwait Employee Master, Bulk Employee Spreadsheet Validator with downloadable CSV error report (Req 3.1.10), Document Expiry & Versioning Control + ESS Profile Change Approval Queue (Req 3.1.01–3.1.07), Employee History Timeline, and published Loaded Hourly Labour Rate REST API (/api/v1/milestone1/loaded-rates: Base + EOSB Art. 116/51 + Leave + Air Ticket + Bahrain SIO / Kuwait PIFSS). Delivered 100% SQL Server Dynamic Navigation Menus (dbo.NavigationMenus + dbo.UserMenuLayouts) with Create/Edit/Delete & Drag-and-Drop reordering, plus Admin KPI/Custom Graph Studio (dbo.DashboardWidgets) and User Drag-and-Drop Dashboard Block Rearrangement (dbo.UserDashboardLayouts).',
+    tags: [
+      'Milestone 1 (D-HRMS-M1)',
+      'Loaded Hourly Rate API',
+      'Dynamic DB Menus & Drag-Drop',
+      'Custom Dashboard KPIs & Graphs',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-04',
+        note: 'Delivered Milestone 1 Employee Master, 5-BU/4-CR Org & RBAC, Bulk Spreadsheet Validator, Loaded Hourly Rate API, Dynamic Menu Builder, and Customizable Draggable Dashboard',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
+    id: 'rel-211',
+    version: '2.1.1',
+    type: 'Patch',
+    revision: 1,
+    title: 'Grouped Common Controls, Release Timeline & Audit Logs under Development Menu',
+    completionDate: '2026-12-04',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Consolidated developer & governance screens (Common Controls, Release Timeline, and Audit & Logs) under a dedicated top-level "Development" menu across horizontal, vertical, docking, minimal, and mobile navigation layouts, plus dual-stack IPv4/IPv6 local launcher support.',
+    tags: ['Development Menu', 'Navigation Cleanup', 'Dual-Stack Localhost'],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-04',
+        note: 'Added Development parent menu housing Common Controls, Release Timeline, and Audit & Logs, with automatic active-parent expansion in sidebar layout',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
     id: 'rel-210',
     version: '2.1.0',
     type: 'Minor',

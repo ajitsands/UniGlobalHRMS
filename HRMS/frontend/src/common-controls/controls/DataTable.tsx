@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Columns, Download, Search } from 'lucide-react';
-import { Button } from './HelpAndFeedback';
+import { Button, HelpTag } from './HelpAndFeedback';
 
 export interface DataColumn<T> {
   key: keyof T | string;
   header: string;
+  helpTitle?: string;
+  helpText?: string;
   sortable?: boolean;
   align?: 'start' | 'center' | 'end';
   render?: (row: T) => React.ReactNode;
@@ -198,6 +200,7 @@ export function DataTable<T extends { id: string | number }>({
                       }}
                     >
                       {col.header}
+                      {col.helpText && <HelpTag title={col.helpTitle} text={col.helpText} />}
                       {col.sortable && sortKey === k && (sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}
                     </span>
                   </th>

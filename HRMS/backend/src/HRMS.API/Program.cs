@@ -18,6 +18,7 @@ builder.Services.AddScoped<IUiSettingsService, UiSettingsService>();
 builder.Services.AddScoped<IAuditReportService, AuditReportService>();
 builder.Services.AddScoped<IRecentMenusService, RecentMenusService>();
 builder.Services.AddScoped<ISystemAuthConfigService, SystemAuthConfigService>();
+builder.Services.AddScoped<IMilestone1Service, Milestone1Service>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -27,7 +28,7 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "PROMPT HRMS — UNIGLOBAL Suite API",
         Version = "v1",
-        Description = "Phase 0 Foundation API: Global Corporate UI Settings (SuperAdmin), Data Audit Logs, User Interaction Logs, and System Health."
+        Description = "Milestone 1 (D-HRMS-M1) Enterprise API: Dynamic DB Menus, Customizable Dashboard KPIs & Graphs, Multi-Tenant RBAC, 5 BUs & 4 CRs, Employee Master, Bulk Spreadsheet Validator, and Bahrain SIO / Kuwait PIFSS Loaded Hourly Labour Rate API."
     });
 });
 
@@ -209,10 +210,272 @@ using (var scope = app.Services.CreateScope())
                     CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_UserOtpChallenges_Created DEFAULT(SYSUTCDATETIME())
                 );
                 CREATE UNIQUE INDEX IX_UserOtpChallenges_Token ON dbo.UserOtpChallenges(ChallengeToken);
-            END");
+            END
+
+            IF OBJECT_ID(N'dbo.NavigationMenus', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.NavigationMenus (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    MenuKey NVARCHAR(80) NOT NULL,
+                    ParentMenuKey NVARCHAR(80) NULL,
+                    LabelEn NVARCHAR(120) NOT NULL,
+                    LabelAr NVARCHAR(120) NOT NULL CONSTRAINT DF_NavMenus_LabelAr DEFAULT(N''),
+                    IconName NVARCHAR(60) NOT NULL CONSTRAINT DF_NavMenus_Icon DEFAULT(N'FolderKanban'),
+                    TargetModule NVARCHAR(80) NOT NULL CONSTRAINT DF_NavMenus_Target DEFAULT(N'custom-page'),
+                    CustomPageSubtitle NVARCHAR(400) NULL,
+                    SortOrder INT NOT NULL CONSTRAINT DF_NavMenus_Sort DEFAULT(100),
+                    AllowedRolesCsv NVARCHAR(200) NOT NULL CONSTRAINT DF_NavMenus_Roles DEFAULT(N'*'),
+                    IsSystemCore BIT NOT NULL CONSTRAINT DF_NavMenus_Core DEFAULT(0),
+                    IsActive BIT NOT NULL CONSTRAINT DF_NavMenus_Active DEFAULT(1),
+                    CreatedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_NavMenus_By DEFAULT(N'SystemSeed'),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_NavMenus_At DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_NavigationMenus_MenuKey ON dbo.NavigationMenus(MenuKey);
+            END
+
+            IF OBJECT_ID(N'dbo.UserMenuLayouts', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserMenuLayouts (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    StaffId NVARCHAR(60) NOT NULL,
+                    MenuOrderJson NVARCHAR(MAX) NOT NULL CONSTRAINT DF_UserMenuLayouts_Json DEFAULT(N'[]'),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_UserMenuLayouts_At DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_UserMenuLayouts_StaffId ON dbo.UserMenuLayouts(StaffId);
+            END
+
+            IF OBJECT_ID(N'dbo.DashboardWidgets', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.DashboardWidgets (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    WidgetKey NVARCHAR(80) NOT NULL,
+                    TitleEn NVARCHAR(160) NOT NULL,
+                    TitleAr NVARCHAR(160) NOT NULL CONSTRAINT DF_DashWdg_TitleAr DEFAULT(N''),
+                    SubtitleEn NVARCHAR(260) NOT NULL CONSTRAINT DF_DashWdg_SubEn DEFAULT(N''),
+                    SubtitleAr NVARCHAR(260) NOT NULL CONSTRAINT DF_DashWdg_SubAr DEFAULT(N''),
+                    WidgetKind NVARCHAR(30) NOT NULL CONSTRAINT DF_DashWdg_Kind DEFAULT(N'kpi'),
+                    ChartType NVARCHAR(30) NOT NULL CONSTRAINT DF_DashWdg_Chart DEFAULT(N'bar'),
+                    DataSourceKey NVARCHAR(80) NOT NULL CONSTRAINT DF_DashWdg_Src DEFAULT(N'KPI_ACTIVE_HEADCOUNT'),
+                    CustomDataJson NVARCHAR(MAX) NULL,
+                    UnitSuffix NVARCHAR(30) NOT NULL CONSTRAINT DF_DashWdg_Unit DEFAULT(N''),
+                    GridSpan INT NOT NULL CONSTRAINT DF_DashWdg_Span DEFAULT(4),
+                    DefaultOrder INT NOT NULL CONSTRAINT DF_DashWdg_Ord DEFAULT(10),
+                    ThemeAccent NVARCHAR(40) NOT NULL CONSTRAINT DF_DashWdg_Theme DEFAULT(N'surface'),
+                    IconName NVARCHAR(60) NOT NULL CONSTRAINT DF_DashWdg_Icon DEFAULT(N'BarChart3'),
+                    IsActive BIT NOT NULL CONSTRAINT DF_DashWdg_Active DEFAULT(1),
+                    UpdatedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_DashWdg_By DEFAULT(N'SystemSeed'),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_DashWdg_At DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_DashboardWidgets_WidgetKey ON dbo.DashboardWidgets(WidgetKey);
+            END
+
+            IF OBJECT_ID(N'dbo.UserDashboardLayouts', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserDashboardLayouts (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    StaffId NVARCHAR(60) NOT NULL,
+                    LayoutJson NVARCHAR(MAX) NOT NULL CONSTRAINT DF_UserDashLayouts_Json DEFAULT(N'[]'),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_UserDashLayouts_At DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_UserDashboardLayouts_StaffId ON dbo.UserDashboardLayouts(StaffId);
+            END
+
+            IF OBJECT_ID(N'dbo.FunctionClasses', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.FunctionClasses (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    ClassCode NVARCHAR(40) NOT NULL,
+                    ClassName NVARCHAR(160) NOT NULL,
+                    ClassNameAr NVARCHAR(160) NOT NULL CONSTRAINT DF_FuncClasses_NameAr DEFAULT(N''),
+                    Description NVARCHAR(300) NOT NULL CONSTRAINT DF_FuncClasses_Desc DEFAULT(N''),
+                    SortOrder INT NOT NULL CONSTRAINT DF_FuncClasses_Sort DEFAULT(10),
+                    IsActive BIT NOT NULL CONSTRAINT DF_FuncClasses_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_FunctionClasses_Code ON dbo.FunctionClasses(ClassCode);
+            END
+
+            IF OBJECT_ID(N'dbo.Departments', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Departments (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    DepartmentCode NVARCHAR(40) NOT NULL,
+                    DepartmentName NVARCHAR(160) NOT NULL,
+                    DepartmentNameAr NVARCHAR(160) NOT NULL CONSTRAINT DF_Depts_NameAr DEFAULT(N''),
+                    BusinessUnitId INT NOT NULL,
+                    FunctionClass NVARCHAR(40) NOT NULL CONSTRAINT DF_Depts_Func DEFAULT(N'FrontLine'),
+                    IsActive BIT NOT NULL CONSTRAINT DF_Depts_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_Departments_Code ON dbo.Departments(DepartmentCode);
+            END
+
+            IF OBJECT_ID(N'dbo.RbacRolePermissions', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.RbacRolePermissions (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    RoleName NVARCHAR(50) NOT NULL,
+                    ModuleKey NVARCHAR(80) NOT NULL,
+                    CanView BIT NOT NULL CONSTRAINT DF_Rbac_View DEFAULT(1),
+                    CanCreate BIT NOT NULL CONSTRAINT DF_Rbac_Create DEFAULT(0),
+                    CanEdit BIT NOT NULL CONSTRAINT DF_Rbac_Edit DEFAULT(0),
+                    CanDelete BIT NOT NULL CONSTRAINT DF_Rbac_Del DEFAULT(0),
+                    CanApprove BIT NOT NULL CONSTRAINT DF_Rbac_App DEFAULT(0),
+                    CanViewConfidentialSalary BIT NOT NULL CONSTRAINT DF_Rbac_Sal DEFAULT(0),
+                    CanAccessRestrictedDocs BIT NOT NULL CONSTRAINT DF_Rbac_Doc DEFAULT(0)
+                );
+                CREATE UNIQUE INDEX IX_RbacRolePermissions_Role_Mod ON dbo.RbacRolePermissions(RoleName, ModuleKey);
+            END
+
+            IF OBJECT_ID(N'dbo.Employees', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.Employees (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    EmployeeCode NVARCHAR(40) NOT NULL,
+                    FirstName NVARCHAR(100) NOT NULL,
+                    LastName NVARCHAR(100) NOT NULL CONSTRAINT DF_Emp_Last DEFAULT(N''),
+                    FullNameAr NVARCHAR(200) NOT NULL CONSTRAINT DF_Emp_Ar DEFAULT(N''),
+                    Gender NVARCHAR(20) NOT NULL CONSTRAINT DF_Emp_Gen DEFAULT(N'Male'),
+                    DateOfBirth DATETIME2 NOT NULL,
+                    Nationality NVARCHAR(80) NOT NULL CONSTRAINT DF_Emp_Nat DEFAULT(N'Bahraini'),
+                    IsGccNational BIT NOT NULL CONSTRAINT DF_Emp_Gcc DEFAULT(1),
+                    Jurisdiction NVARCHAR(30) NOT NULL CONSTRAINT DF_Emp_Jur DEFAULT(N'Bahrain'),
+                    CprOrCivilId NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Cpr DEFAULT(N''),
+                    PassportNumber NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Pass DEFAULT(N''),
+                    Email NVARCHAR(160) NOT NULL CONSTRAINT DF_Emp_Email DEFAULT(N''),
+                    MobileNumber NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Mob DEFAULT(N''),
+                    Address NVARCHAR(300) NOT NULL CONSTRAINT DF_Emp_Addr DEFAULT(N''),
+                    CompanyId INT NOT NULL,
+                    BranchId INT NOT NULL,
+                    BusinessUnitId INT NOT NULL,
+                    DepartmentId INT NOT NULL,
+                    FunctionClass NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Func DEFAULT(N'FrontLine'),
+                    JobTitle NVARCHAR(140) NOT NULL CONSTRAINT DF_Emp_Job DEFAULT(N''),
+                    JobTitleAr NVARCHAR(140) NOT NULL CONSTRAINT DF_Emp_JobAr DEFAULT(N''),
+                    Grade NVARCHAR(20) NOT NULL CONSTRAINT DF_Emp_Grade DEFAULT(N'G4'),
+                    ManagerEmployeeId INT NULL,
+                    PromptCostCentreCode NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Cc DEFAULT(N'CC-UG-100'),
+                    EmploymentType NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Type DEFAULT(N'Permanent'),
+                    JoiningDate DATETIME2 NOT NULL,
+                    ContractStartDate DATETIME2 NOT NULL,
+                    ContractEndDate DATETIME2 NULL,
+                    ProbationEndDate DATETIME2 NULL,
+                    EmploymentStatus NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_Stat DEFAULT(N'Active'),
+                    EmergencyContactName NVARCHAR(140) NOT NULL CONSTRAINT DF_Emp_EmName DEFAULT(N''),
+                    EmergencyContactRelation NVARCHAR(60) NOT NULL CONSTRAINT DF_Emp_EmRel DEFAULT(N''),
+                    EmergencyContactPhone NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_EmPh DEFAULT(N''),
+                    HighestQualification NVARCHAR(160) NOT NULL CONSTRAINT DF_Emp_Qual DEFAULT(N''),
+                    PreviousExperienceSummary NVARCHAR(300) NOT NULL CONSTRAINT DF_Emp_Exp DEFAULT(N''),
+                    PreviousExperienceYears DECIMAL(6,2) NOT NULL CONSTRAINT DF_Emp_ExpY DEFAULT(0),
+                    MedicalInsuranceProvider NVARCHAR(120) NOT NULL CONSTRAINT DF_Emp_MedP DEFAULT(N''),
+                    MedicalPolicyNumber NVARCHAR(80) NOT NULL CONSTRAINT DF_Emp_MedN DEFAULT(N''),
+                    MedicalCoverCategory NVARCHAR(80) NOT NULL CONSTRAINT DF_Emp_MedC DEFAULT(N'VIP Family'),
+                    MedicalExpiryDate DATETIME2 NULL,
+                    BankName NVARCHAR(120) NOT NULL CONSTRAINT DF_Emp_Bank DEFAULT(N''),
+                    BankSwiftOrBic NVARCHAR(30) NOT NULL CONSTRAINT DF_Emp_Swift DEFAULT(N''),
+                    IbanNumber NVARCHAR(60) NOT NULL CONSTRAINT DF_Emp_Iban DEFAULT(N''),
+                    BasicSalaryBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_Bas DEFAULT(0),
+                    HousingAllowanceBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_Hous DEFAULT(0),
+                    TransportAllowanceBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_Tran DEFAULT(0),
+                    OtherAllowanceBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_Oth DEFAULT(0),
+                    AnnualLeaveEntitlementDays INT NOT NULL CONSTRAINT DF_Emp_LvD DEFAULT(30),
+                    AnnualAirTicketAllowanceBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_Tkt DEFAULT(0),
+                    StandardMonthlyHours DECIMAL(10,2) NOT NULL CONSTRAINT DF_Emp_Hrs DEFAULT(192),
+                    PolicyAcknowledged BIT NOT NULL CONSTRAINT DF_Emp_Pol DEFAULT(0),
+                    PolicyAcknowledgedAtUtc DATETIME2 NULL,
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_Emp_CrAt DEFAULT(SYSUTCDATETIME()),
+                    UpdatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_Emp_UpAt DEFAULT(SYSUTCDATETIME()),
+                    UpdatedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_Emp_UpBy DEFAULT(N'SystemSeed')
+                );
+                CREATE UNIQUE INDEX IX_Employees_EmployeeCode ON dbo.Employees(EmployeeCode);
+            END
+
+            IF OBJECT_ID(N'dbo.EmployeeDocuments', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.EmployeeDocuments (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    EmployeeId INT NOT NULL,
+                    DocumentType NVARCHAR(60) NOT NULL,
+                    DocumentNumber NVARCHAR(80) NOT NULL CONSTRAINT DF_EmpDoc_Num DEFAULT(N''),
+                    HolderType NVARCHAR(30) NOT NULL CONSTRAINT DF_EmpDoc_Hold DEFAULT(N'Employee'),
+                    DependantName NVARCHAR(140) NULL,
+                    IssueDate DATETIME2 NOT NULL,
+                    ExpiryDate DATETIME2 NOT NULL,
+                    AlertLeadDays INT NOT NULL CONSTRAINT DF_EmpDoc_Lead DEFAULT(60),
+                    VersionNumber INT NOT NULL CONSTRAINT DF_EmpDoc_Ver DEFAULT(1),
+                    PreviousVersionId INT NULL,
+                    IsCurrentVersion BIT NOT NULL CONSTRAINT DF_EmpDoc_Cur DEFAULT(1),
+                    RenewalStatus NVARCHAR(40) NOT NULL CONSTRAINT DF_EmpDoc_Ren DEFAULT(N'Valid'),
+                    RenewalCostBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_EmpDoc_Cost DEFAULT(0),
+                    IsConfidential BIT NOT NULL CONSTRAINT DF_EmpDoc_Conf DEFAULT(0),
+                    FileName NVARCHAR(200) NOT NULL CONSTRAINT DF_EmpDoc_File DEFAULT(N''),
+                    UploadedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_EmpDoc_UpAt DEFAULT(SYSUTCDATETIME()),
+                    UploadedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_EmpDoc_UpBy DEFAULT(N'HR')
+                );
+            END
+
+            IF OBJECT_ID(N'dbo.EmployeeProfileChangeRequests', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.EmployeeProfileChangeRequests (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    EmployeeId INT NOT NULL,
+                    FieldName NVARCHAR(60) NOT NULL,
+                    OldValue NVARCHAR(400) NOT NULL CONSTRAINT DF_EmpChg_Old DEFAULT(N''),
+                    RequestedNewValue NVARCHAR(400) NOT NULL CONSTRAINT DF_EmpChg_New DEFAULT(N''),
+                    Status NVARCHAR(30) NOT NULL CONSTRAINT DF_EmpChg_Stat DEFAULT(N'Pending'),
+                    RequestedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_EmpChg_By DEFAULT(N''),
+                    RequestedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_EmpChg_At DEFAULT(SYSUTCDATETIME()),
+                    ReviewedBy NVARCHAR(100) NULL,
+                    ReviewedAtUtc DATETIME2 NULL,
+                    ReviewRemarks NVARCHAR(300) NULL
+                );
+            END
+
+            IF OBJECT_ID(N'dbo.EmployeeHistoryEvents', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.EmployeeHistoryEvents (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    EmployeeId INT NOT NULL,
+                    EventType NVARCHAR(50) NOT NULL,
+                    EventTitle NVARCHAR(180) NOT NULL,
+                    EventDescription NVARCHAR(500) NOT NULL CONSTRAINT DF_EmpHist_Desc DEFAULT(N''),
+                    EventDate DATETIME2 NOT NULL,
+                    RecordedBy NVARCHAR(100) NOT NULL CONSTRAINT DF_EmpHist_By DEFAULT(N'HR')
+                );
+            END
+
+            -- Idempotent Milestone 1.1 Schema Upgrades (GOSI/SIO, LMRA, Ticket Frequency/Class, Doc Avl, Other Title & File Attachment)
+            IF COL_LENGTH(N'dbo.Employees', N'TicketFrequencyYears') IS NULL
+                ALTER TABLE dbo.Employees ADD TicketFrequencyYears INT NOT NULL CONSTRAINT DF_Emp_TktFreqY DEFAULT(1);
+            IF COL_LENGTH(N'dbo.Employees', N'TicketClass') IS NULL
+                ALTER TABLE dbo.Employees ADD TicketClass NVARCHAR(40) NOT NULL CONSTRAINT DF_Emp_TktCls DEFAULT(N'Economy');
+            IF COL_LENGTH(N'dbo.Employees', N'TicketDestinationSector') IS NULL
+                ALTER TABLE dbo.Employees ADD TicketDestinationSector NVARCHAR(80) NOT NULL CONSTRAINT DF_Emp_TktDest DEFAULT(N'');
+            IF COL_LENGTH(N'dbo.Employees', N'GosiSioNumber') IS NULL
+                ALTER TABLE dbo.Employees ADD GosiSioNumber NVARCHAR(60) NOT NULL CONSTRAINT DF_Emp_GosiNo DEFAULT(N'');
+            IF COL_LENGTH(N'dbo.Employees', N'GosiSioApplicable') IS NULL
+                ALTER TABLE dbo.Employees ADD GosiSioApplicable BIT NOT NULL CONSTRAINT DF_Emp_GosiApp DEFAULT(1);
+            IF COL_LENGTH(N'dbo.Employees', N'LmraPermitNumber') IS NULL
+                ALTER TABLE dbo.Employees ADD LmraPermitNumber NVARCHAR(60) NOT NULL CONSTRAINT DF_Emp_LmraNo DEFAULT(N'');
+            IF COL_LENGTH(N'dbo.Employees', N'LmraPermitExpiryDate') IS NULL
+                ALTER TABLE dbo.Employees ADD LmraPermitExpiryDate DATETIME2 NULL;
+            IF COL_LENGTH(N'dbo.Employees', N'LmraMonthlyFeeBhd') IS NULL
+                ALTER TABLE dbo.Employees ADD LmraMonthlyFeeBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_Emp_LmraFee DEFAULT(0);
+
+            IF COL_LENGTH(N'dbo.EmployeeDocuments', N'CustomDocumentTitle') IS NULL
+                ALTER TABLE dbo.EmployeeDocuments ADD CustomDocumentTitle NVARCHAR(160) NULL;
+            IF COL_LENGTH(N'dbo.EmployeeDocuments', N'IsAvailable') IS NULL
+                ALTER TABLE dbo.EmployeeDocuments ADD IsAvailable BIT NOT NULL CONSTRAINT DF_EmpDoc_Avl DEFAULT(1);
+            IF COL_LENGTH(N'dbo.EmployeeDocuments', N'FileContentType') IS NULL
+                ALTER TABLE dbo.EmployeeDocuments ADD FileContentType NVARCHAR(100) NULL;
+            IF COL_LENGTH(N'dbo.EmployeeDocuments', N'FileSizeBytes') IS NULL
+                ALTER TABLE dbo.EmployeeDocuments ADD FileSizeBytes BIGINT NOT NULL CONSTRAINT DF_EmpDoc_Size DEFAULT(0);
+            IF COL_LENGTH(N'dbo.EmployeeDocuments', N'FileDataBase64') IS NULL
+                ALTER TABLE dbo.EmployeeDocuments ADD FileDataBase64 NVARCHAR(MAX) NULL;");
 
         var authCfg = scope.ServiceProvider.GetRequiredService<ISystemAuthConfigService>();
         await authCfg.EnsureSeededAsync();
+
+        var m1 = scope.ServiceProvider.GetRequiredService<IMilestone1Service>();
+        await m1.EnsureMilestone1SeededAsync();
     }
     catch (Exception ex)
     {

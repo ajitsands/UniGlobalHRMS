@@ -20,6 +20,19 @@ public class HrmsDbContext : DbContext
     public DbSet<UserBranchAllocation> UserBranchAllocations => Set<UserBranchAllocation>();
     public DbSet<UserOtpChallenge> UserOtpChallenges => Set<UserOtpChallenge>();
 
+    // Milestone 1 (D-HRMS-M1) + Dynamic Menus + Customizable Dashboard
+    public DbSet<NavigationMenu> NavigationMenus => Set<NavigationMenu>();
+    public DbSet<UserMenuLayout> UserMenuLayouts => Set<UserMenuLayout>();
+    public DbSet<DashboardWidgetDef> DashboardWidgets => Set<DashboardWidgetDef>();
+    public DbSet<UserDashboardLayout> UserDashboardLayouts => Set<UserDashboardLayout>();
+    public DbSet<FunctionClassDef> FunctionClasses => Set<FunctionClassDef>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<RbacRolePermission> RbacRolePermissions => Set<RbacRolePermission>();
+    public DbSet<EmployeeMaster> Employees => Set<EmployeeMaster>();
+    public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
+    public DbSet<EmployeeProfileChangeRequest> EmployeeProfileChangeRequests => Set<EmployeeProfileChangeRequest>();
+    public DbSet<EmployeeHistoryEvent> EmployeeHistoryEvents => Set<EmployeeHistoryEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUiSettings>(e =>
@@ -146,6 +159,177 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => x.ChallengeToken).IsUnique();
             e.Property(x => x.OtpCode).HasMaxLength(16).IsRequired();
         });
+
+        modelBuilder.Entity<NavigationMenu>(e =>
+        {
+            e.ToTable("NavigationMenus");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.MenuKey).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => x.MenuKey).IsUnique();
+            e.Property(x => x.ParentMenuKey).HasMaxLength(80);
+            e.Property(x => x.LabelEn).HasMaxLength(120).IsRequired();
+            e.Property(x => x.LabelAr).HasMaxLength(120);
+            e.Property(x => x.IconName).HasMaxLength(60);
+            e.Property(x => x.TargetModule).HasMaxLength(80);
+            e.Property(x => x.CustomPageSubtitle).HasMaxLength(400);
+            e.Property(x => x.AllowedRolesCsv).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<UserMenuLayout>(e =>
+        {
+            e.ToTable("UserMenuLayouts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StaffId).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.StaffId).IsUnique();
+        });
+
+        modelBuilder.Entity<DashboardWidgetDef>(e =>
+        {
+            e.ToTable("DashboardWidgets");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.WidgetKey).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => x.WidgetKey).IsUnique();
+            e.Property(x => x.TitleEn).HasMaxLength(160).IsRequired();
+            e.Property(x => x.TitleAr).HasMaxLength(160);
+            e.Property(x => x.SubtitleEn).HasMaxLength(260);
+            e.Property(x => x.SubtitleAr).HasMaxLength(260);
+            e.Property(x => x.WidgetKind).HasMaxLength(30);
+            e.Property(x => x.ChartType).HasMaxLength(30);
+            e.Property(x => x.DataSourceKey).HasMaxLength(80);
+            e.Property(x => x.UnitSuffix).HasMaxLength(30);
+            e.Property(x => x.ThemeAccent).HasMaxLength(40);
+            e.Property(x => x.IconName).HasMaxLength(60);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<UserDashboardLayout>(e =>
+        {
+            e.ToTable("UserDashboardLayouts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StaffId).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => x.StaffId).IsUnique();
+        });
+
+        modelBuilder.Entity<FunctionClassDef>(e =>
+        {
+            e.ToTable("FunctionClasses");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ClassCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.ClassCode).IsUnique();
+            e.Property(x => x.ClassName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.ClassNameAr).HasMaxLength(160);
+            e.Property(x => x.Description).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<Department>(e =>
+        {
+            e.ToTable("Departments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DepartmentCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.DepartmentCode).IsUnique();
+            e.Property(x => x.DepartmentName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.DepartmentNameAr).HasMaxLength(160);
+            e.Property(x => x.FunctionClass).HasMaxLength(40);
+        });
+
+        modelBuilder.Entity<RbacRolePermission>(e =>
+        {
+            e.ToTable("RbacRolePermissions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RoleName).HasMaxLength(50).IsRequired();
+            e.Property(x => x.ModuleKey).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => new { x.RoleName, x.ModuleKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<EmployeeMaster>(e =>
+        {
+            e.ToTable("Employees");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EmployeeCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.EmployeeCode).IsUnique();
+            e.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.LastName).HasMaxLength(100);
+            e.Property(x => x.FullNameAr).HasMaxLength(200);
+            e.Property(x => x.Gender).HasMaxLength(20);
+            e.Property(x => x.Nationality).HasMaxLength(80);
+            e.Property(x => x.Jurisdiction).HasMaxLength(30);
+            e.Property(x => x.CprOrCivilId).HasMaxLength(40);
+            e.Property(x => x.PassportNumber).HasMaxLength(40);
+            e.Property(x => x.Email).HasMaxLength(160);
+            e.Property(x => x.MobileNumber).HasMaxLength(40);
+            e.Property(x => x.Address).HasMaxLength(300);
+            e.Property(x => x.FunctionClass).HasMaxLength(40);
+            e.Property(x => x.JobTitle).HasMaxLength(140);
+            e.Property(x => x.JobTitleAr).HasMaxLength(140);
+            e.Property(x => x.Grade).HasMaxLength(20);
+            e.Property(x => x.PromptCostCentreCode).HasMaxLength(40);
+            e.Property(x => x.EmploymentType).HasMaxLength(40);
+            e.Property(x => x.EmploymentStatus).HasMaxLength(40);
+            e.Property(x => x.EmergencyContactName).HasMaxLength(140);
+            e.Property(x => x.EmergencyContactRelation).HasMaxLength(60);
+            e.Property(x => x.EmergencyContactPhone).HasMaxLength(40);
+            e.Property(x => x.HighestQualification).HasMaxLength(160);
+            e.Property(x => x.PreviousExperienceSummary).HasMaxLength(300);
+            e.Property(x => x.PreviousExperienceYears).HasPrecision(6, 2);
+            e.Property(x => x.MedicalInsuranceProvider).HasMaxLength(120);
+            e.Property(x => x.MedicalPolicyNumber).HasMaxLength(80);
+            e.Property(x => x.MedicalCoverCategory).HasMaxLength(80);
+            e.Property(x => x.BankName).HasMaxLength(120);
+            e.Property(x => x.BankSwiftOrBic).HasMaxLength(30);
+            e.Property(x => x.IbanNumber).HasMaxLength(60);
+            e.Property(x => x.BasicSalaryBhd).HasPrecision(18, 3);
+            e.Property(x => x.HousingAllowanceBhd).HasPrecision(18, 3);
+            e.Property(x => x.TransportAllowanceBhd).HasPrecision(18, 3);
+            e.Property(x => x.OtherAllowanceBhd).HasPrecision(18, 3);
+            e.Property(x => x.AnnualAirTicketAllowanceBhd).HasPrecision(18, 3);
+            e.Property(x => x.TicketClass).HasMaxLength(40);
+            e.Property(x => x.TicketDestinationSector).HasMaxLength(80);
+            e.Property(x => x.GosiSioNumber).HasMaxLength(60);
+            e.Property(x => x.LmraPermitNumber).HasMaxLength(60);
+            e.Property(x => x.LmraMonthlyFeeBhd).HasPrecision(18, 3);
+            e.Property(x => x.StandardMonthlyHours).HasPrecision(10, 2);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<EmployeeDocument>(e =>
+        {
+            e.ToTable("EmployeeDocuments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DocumentType).HasMaxLength(60).IsRequired();
+            e.Property(x => x.CustomDocumentTitle).HasMaxLength(160);
+            e.Property(x => x.DocumentNumber).HasMaxLength(80);
+            e.Property(x => x.HolderType).HasMaxLength(30);
+            e.Property(x => x.DependantName).HasMaxLength(140);
+            e.Property(x => x.RenewalStatus).HasMaxLength(40);
+            e.Property(x => x.RenewalCostBhd).HasPrecision(18, 3);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.FileContentType).HasMaxLength(100);
+            e.Property(x => x.UploadedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<EmployeeProfileChangeRequest>(e =>
+        {
+            e.ToTable("EmployeeProfileChangeRequests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.FieldName).HasMaxLength(60).IsRequired();
+            e.Property(x => x.OldValue).HasMaxLength(400);
+            e.Property(x => x.RequestedNewValue).HasMaxLength(400);
+            e.Property(x => x.Status).HasMaxLength(30);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewRemarks).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<EmployeeHistoryEvent>(e =>
+        {
+            e.ToTable("EmployeeHistoryEvents");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.EventType).HasMaxLength(50).IsRequired();
+            e.Property(x => x.EventTitle).HasMaxLength(180).IsRequired();
+            e.Property(x => x.EventDescription).HasMaxLength(500);
+            e.Property(x => x.RecordedBy).HasMaxLength(100);
+        });
     }
 
     /// <summary>
@@ -164,18 +348,22 @@ public class HrmsDbContext : DbContext
 
             foreach (var prop in entry.Properties)
             {
+                bool isLargeBlob = prop.Metadata.Name == nameof(EmployeeDocument.FileDataBase64);
+                object? FormatVal(object? val) =>
+                    isLargeBlob && val is string s && s.Length > 0 ? $"[Attached File ({s.Length} chars)]" : val;
+
                 if (entry.State == EntityState.Added)
                 {
-                    newValues[prop.Metadata.Name] = prop.CurrentValue;
+                    newValues[prop.Metadata.Name] = FormatVal(prop.CurrentValue);
                 }
                 else if (entry.State == EntityState.Deleted)
                 {
-                    oldValues[prop.Metadata.Name] = prop.OriginalValue;
+                    oldValues[prop.Metadata.Name] = FormatVal(prop.OriginalValue);
                 }
                 else if (prop.IsModified && !Equals(prop.OriginalValue, prop.CurrentValue))
                 {
-                    oldValues[prop.Metadata.Name] = prop.OriginalValue;
-                    newValues[prop.Metadata.Name] = prop.CurrentValue;
+                    oldValues[prop.Metadata.Name] = FormatVal(prop.OriginalValue);
+                    newValues[prop.Metadata.Name] = FormatVal(prop.CurrentValue);
                 }
             }
 

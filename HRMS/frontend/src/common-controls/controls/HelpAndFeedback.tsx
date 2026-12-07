@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HelpCircle, Info, CheckCircle2, AlertTriangle, XCircle, X, BookOpen } from 'lucide-react';
 
 /* ---------------- Button ---------------- */
@@ -157,24 +158,73 @@ export interface HelpTagProps {
 
 export const HelpTag: React.FC<HelpTagProps> = ({ text, title, theme = 'primary' }) => {
   const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placeBelow: boolean }>({
+    top: 0,
+    left: 0,
+    placeBelow: false,
+  });
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const updatePositionAndOpen = () => {
+    if (btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      const tooltipWidth = 290;
+      const half = tooltipWidth / 2;
+      const clampedLeft = Math.min(
+        Math.max(rect.left + rect.width / 2, half + 12),
+        window.innerWidth - half - 12
+      );
+      const placeBelow = rect.top < 110;
+      setCoords({
+        top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+        left: clampedLeft,
+        placeBelow,
+      });
+    }
+    setOpen(true);
+  };
+
   return (
-    <span className="ug-tooltip-wrap">
+    <span className="ug-tooltip-wrap" style={{ marginInlineStart: 4 }}>
       <button
+        ref={btnRef}
         type="button"
         className="ug-help-btn"
-        aria-label={title ?? 'Help'}
-        onMouseEnter={() => setOpen(true)}
+        aria-label={title ?? 'Short code details'}
+        onMouseEnter={updatePositionAndOpen}
         onMouseLeave={() => setOpen(false)}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) setOpen(false);
+          else updatePositionAndOpen();
+        }}
       >
         ?
       </button>
-      {open && (
-        <span className={`ug-tooltip-box ug-tooltip-${theme}`} style={{ textAlign: 'start' }}>
-          {title && <strong style={{ display: 'block', marginBottom: 2 }}>{title}</strong>}
-          {text}
-        </span>
-      )}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            className={`ug-tooltip-box ug-tooltip-${theme}`}
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              bottom: 'auto',
+              right: 'auto',
+              transform: coords.placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+              maxWidth: 300,
+              lineHeight: 1.45,
+              zIndex: 9999,
+              textAlign: 'start',
+              pointerEvents: 'none',
+            }}
+          >
+            {title && <strong style={{ display: 'block', marginBottom: 3 }}>{title}</strong>}
+            {text}
+          </span>,
+          document.body
+        )}
     </span>
   );
 };

@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppShell,
+  Badge,
+  Button,
   Card,
+  DataColumn,
+  DataTable,
   NavMenuItem,
   RecentMenuRecord,
   SessionLockScreen,
@@ -14,27 +18,46 @@ import {
   BookOpen,
   Calculator,
   Clock,
+  Code2,
+  FileCheck2,
+  FileSpreadsheet,
   FileText,
+  FolderKanban,
   GitCommitHorizontal,
-  LayoutDashboard,
   Layers,
+  LayoutDashboard,
+  RefreshCw,
   Settings,
   ShieldCheck,
-  UserPlus,
   Users,
 } from 'lucide-react';
 import { ApplicationSettingsPage } from './pages/ApplicationSettingsPage';
 import { ControlGalleryPage } from './pages/ControlGalleryPage';
-import { ReleaseTimelinePage } from './pages/ReleaseTimelinePage';
+import { CustomizableDashboardPage } from './pages/CustomizableDashboardPage';
+import { DynamicMenuBuilderPage } from './pages/DynamicMenuBuilderPage';
 import {
   AuthenticatedSession,
   BranchSelectionScreen,
   LoginScreensPage,
 } from './pages/LoginScreensPage';
 import {
+  BulkEmployeeImportValidatorPage,
+  DocumentsAndSelfServicePage,
+  EmployeeMasterDirectoryPage,
+  LoadedHourlyRatesPage,
+  OrgAndRbacGovernancePage,
+} from './pages/Milestone1WorkspacePages';
+import { ReleaseTimelinePage } from './pages/ReleaseTimelinePage';
+import {
   AllocatedBranchItem,
   updateUserSessionPreferencesApi,
 } from './services/authConfigApi';
+import {
+  fetchNavigationTreeApi,
+  MenuReorderSlot,
+  NavigationMenuDto,
+  reorderNavigationMenusApi,
+} from './services/milestone1Api';
 import {
   clearRecentMenusForUser,
   flushRecentMenusToDb,
@@ -42,24 +65,25 @@ import {
   readLocalRecentCache,
   recordMenuAccessLocal,
 } from './services/recentMenusApi';
+import { renderDynamicIcon } from './utils/menuIcons';
 
 /**
- * Production Navigation Menus:
- * "Login Screens (3 Styles)" showcase removed per Client CR 6.1 & User confirmation.
- * Dashboard is the default initial landing module on first sign-in (Client CR 5.4).
+ * Fallback menu structure used ONLY before `/api/v1/menus` resolves on cold offline boot;
+ * live runtime menus come 100% dynamically from `dbo.NavigationMenus` + `dbo.UserMenuLayouts`.
  */
-const INITIAL_MENUS: NavMenuItem[] = [
+const FALLBACK_MENUS: NavMenuItem[] = [
   { id: 'dashboard', label: 'Dashboard', labelAr: 'لوحة التحكم', icon: <LayoutDashboard size={16} /> },
-  { id: 'ui-kit', label: 'Common Controls', labelAr: 'مكتبة العناصر', icon: <Layers size={16} /> },
-  { id: 'releases', label: 'Release Timeline', labelAr: 'سجل الإصدارات', icon: <GitCommitHorizontal size={16} /> },
   {
     id: 'employees',
-    label: 'Employees',
-    labelAr: 'الموظفون',
+    label: 'Employees & Org',
+    labelAr: 'الموظفون والهيكل',
     icon: <Users size={16} />,
     children: [
-      { id: 'emp-directory', label: 'Employee Directory', labelAr: 'دليل الموظفين', icon: <Users size={14} /> },
-      { id: 'emp-onboarding', label: 'Onboarding & Docs', labelAr: 'التعيين والوثائق', icon: <UserPlus size={14} /> },
+      { id: 'emp-directory', label: 'Employee Master & Directory', labelAr: 'سجل ودليل الموظفين', icon: <Users size={14} /> },
+      { id: 'emp-loaded-rates', label: 'Loaded Hourly Labour Rates', labelAr: 'تكلفة الساعة المحملة', icon: <Calculator size={14} /> },
+      { id: 'emp-bulk-import', label: 'Bulk Spreadsheet Import', labelAr: 'استيراد وفحص الموظفين', icon: <FileSpreadsheet size={14} /> },
+      { id: 'emp-documents', label: 'Documents, Expiry & ESS', labelAr: 'الوثائق والخدمة الذاتية', icon: <FileCheck2 size={14} /> },
+      { id: 'org-rbac', label: 'Org Structure & RBAC', labelAr: 'وحدات الأعمال والفروع والصلاحيات', icon: <Users size={14} /> },
       { id: 'emp-letters', label: 'HR Letters & Assets', labelAr: 'الخطابات والعهد', icon: <FileText size={14} /> },
     ],
   },
@@ -79,16 +103,26 @@ const INITIAL_MENUS: NavMenuItem[] = [
     labelAr: 'الرواتب والمكافآت',
     icon: <Calculator size={16} />,
     children: [
-      { id: 'pay-run', label: 'Monthly Payroll Run', labelAr: 'مسير الرواتب', icon: <Calculator size={14} /> },
-      { id: 'pay-eosb', label: 'EOSB & Final Settlement', labelAr: 'نهاية الخدمة', icon: <FileText size={14} /> },
+      { id: 'pay-run', label: 'Monthly Payroll Run', labelAr: 'مسير الرواتب الشهري', icon: <Calculator size={14} /> },
+      { id: 'pay-eosb', label: 'EOSB & Final Settlement', labelAr: 'مكافأة نهاية الخدمة', icon: <FileText size={14} /> },
     ],
   },
-  { id: 'audit', label: 'Audit & Logs', labelAr: 'سجلات التدقيق', icon: <ShieldCheck size={16} /> },
+  {
+    id: 'development',
+    label: 'Development',
+    labelAr: 'التطوير',
+    icon: <Code2 size={16} />,
+    children: [
+      { id: 'menu-builder', label: 'Dynamic Menu Builder', labelAr: 'إدارة القوائم الديناميكية', icon: <FolderKanban size={14} /> },
+      { id: 'ui-kit', label: 'Common Controls', labelAr: 'مكتبة العناصر', icon: <Layers size={14} /> },
+      { id: 'releases', label: 'Release Timeline', labelAr: 'سجل الإصدارات', icon: <GitCommitHorizontal size={14} /> },
+      { id: 'audit', label: 'Audit & Logs', labelAr: 'سجلات التدقيق', icon: <ShieldCheck size={14} /> },
+    ],
+  },
   { id: 'app-settings', label: 'Application Settings', labelAr: 'إعدادات النظام العامة', icon: <Settings size={16} /> },
   { id: 'manual', label: 'User Manual', labelAr: 'دليل المستخدم', icon: <BookOpen size={16} /> },
 ];
 
-const MENU_ORDER_KEY = 'uniglobal_hrms_menu_order_v1';
 const ACTIVE_MENU_KEY = 'uniglobal_hrms_active_menu_v1';
 const AUTH_SESSION_KEY = 'prompt_hrms_auth_session_v1';
 const LOCK_STATE_KEY = 'prompt_hrms_session_lock_v1';
@@ -99,18 +133,119 @@ interface PersistedLockState {
   lockedAtIso: string;
 }
 
-function loadOrderedMenus(): NavMenuItem[] {
-  try {
-    const raw = localStorage.getItem(MENU_ORDER_KEY);
-    if (!raw) return INITIAL_MENUS;
-    const order: string[] = JSON.parse(raw).filter((id: string) => id !== 'login-showcase');
-    const map = new Map(INITIAL_MENUS.map((m) => [m.id, m]));
-    const ordered = order.map((id) => map.get(id)).filter((m): m is NavMenuItem => Boolean(m));
-    const missing = INITIAL_MENUS.filter((m) => !order.includes(m.id));
-    return [...ordered, ...missing];
-  } catch {
-    return INITIAL_MENUS;
-  }
+interface DataAuditRow {
+  id: number;
+  entityName: string;
+  entityId: string;
+  action: string;
+  oldValuesJson?: string | null;
+  newValuesJson?: string | null;
+  changedBy: string;
+  changedAtUtc: string;
+}
+
+const LiveDataAuditPage: React.FC = () => {
+  const { formatDateTime } = useTheme();
+  const [rows, setRows] = useState<DataAuditRow[]>([]);
+
+  const loadAudits = () => {
+    fetch(`/api/v1/audit-logs/data?top=100&_t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => setRows(list as DataAuditRow[]))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadAudits();
+  }, []);
+
+  return (
+    <Card
+      title="Data Change & Security Audit Trail (Req 3.8.02)"
+      subtitle="Automatic EF Core ChangeTracker audit trail recording Old & New values, User ID, and UTC timestamp across Employee Master, Salary, RBAC, Menus & Dashboard changes."
+      extra={
+        <Button type="button" variant="secondary" size="sm" icon={<RefreshCw size={14} />} onClick={loadAudits}>
+          Refresh Logs
+        </Button>
+      }
+    >
+      <DataTable
+        title={`SQL Server Audit Trail (${rows.length} Recent Changes)`}
+        exportFileName="PROMPT_HRMS_Data_Audit_Logs"
+        columns={[
+          { key: 'id', header: 'Log #', sortable: true },
+          {
+            key: 'action',
+            header: 'Action',
+            sortable: true,
+            render: (r) => (
+              <Badge
+                variant={
+                  r.action === 'INSERT'
+                    ? 'success'
+                    : r.action === 'DELETE'
+                    ? 'danger'
+                    : 'info'
+                }
+              >
+                {r.action}
+              </Badge>
+            ),
+          },
+          { key: 'entityName', header: 'Entity / Table', sortable: true },
+          { key: 'entityId', header: 'Record ID' },
+          { key: 'changedBy', header: 'User', sortable: true },
+          {
+            key: 'changedAtUtc',
+            header: 'Timestamp',
+            sortable: true,
+            render: (r) => <span>{formatDateTime(r.changedAtUtc)}</span>,
+          },
+          {
+            key: 'newValuesJson',
+            header: 'Old → New Values',
+            render: (r) => (
+              <div style={{ maxWidth: 380, fontSize: '0.73rem', color: 'var(--ug-text-secondary)', wordBreak: 'break-all' }}>
+                {r.oldValuesJson && <div><strong>Old:</strong> {r.oldValuesJson.slice(0, 120)}</div>}
+                {r.newValuesJson && <div><strong>New:</strong> {r.newValuesJson.slice(0, 140)}</div>}
+              </div>
+            ),
+          },
+        ] as DataColumn<DataAuditRow>[]}
+        data={rows}
+        pageSize={10}
+      />
+    </Card>
+  );
+};
+
+function convertDbTreeToNavItems(
+  tree: NavigationMenuDto[]
+): { navItems: NavMenuItem[]; metaByKey: Record<string, NavigationMenuDto> } {
+  const metaByKey: Record<string, NavigationMenuDto> = {};
+  const navItems: NavMenuItem[] = tree.map((m) => {
+    metaByKey[m.menuKey] = m;
+    const kids =
+      m.children && m.children.length > 0
+        ? m.children.map((c) => {
+            metaByKey[c.menuKey] = c;
+            return {
+              id: c.menuKey,
+              label: c.labelEn,
+              labelAr: c.labelAr || c.labelEn,
+              icon: renderDynamicIcon(c.iconName, 14),
+            };
+          })
+        : undefined;
+    return {
+      id: m.menuKey,
+      label: m.labelEn,
+      labelAr: m.labelAr || m.labelEn,
+      icon: renderDynamicIcon(m.iconName, 16),
+      children: kids,
+    };
+  });
+  return { navItems, metaByKey };
 }
 
 function isValidMenuId(items: NavMenuItem[], candidateId?: string | null): boolean {
@@ -163,7 +298,6 @@ function findMenuMeta(
 
 const AppContent: React.FC = () => {
   const {
-    dbMenuOrder,
     recentMenusLimit,
     enableIdleTimeout,
     idleTimeoutMinutes,
@@ -179,10 +313,11 @@ const AppContent: React.FC = () => {
   const [lockState, setLockState] = useState<PersistedLockState | null>(loadLockState);
   const [isSwitchingBranch, setIsSwitchingBranch] = useState<boolean>(false);
   const lastActivityMsRef = useRef<number>(Date.now());
-  const [menus, setMenus] = useState<NavMenuItem[]>(loadOrderedMenus);
+  const [menus, setMenus] = useState<NavMenuItem[]>(FALLBACK_MENUS);
+  const [menuDbMap, setMenuDbMap] = useState<Record<string, NavigationMenuDto>>({});
   const [activeMenuId, setActiveMenuId] = useState<string>(() => {
     const saved = localStorage.getItem(ACTIVE_MENU_KEY);
-    return isValidMenuId(INITIAL_MENUS, saved) ? saved! : 'dashboard';
+    return saved && saved !== 'login-showcase' ? saved : 'dashboard';
   });
 
   // Per-User Recent Menus State
@@ -191,7 +326,25 @@ const AppContent: React.FC = () => {
   const [recentLastSyncedUtc, setRecentLastSyncedUtc] = useState<string | undefined>(undefined);
   const idleFlushTimerRef = useRef<number | null>(null);
 
-  // Sync user role & permitted theme colour when restoring session on browser reload
+  const reloadDynamicMenusFromDb = useCallback(
+    async (sessionOverride?: AuthenticatedSession | null) => {
+      const s = sessionOverride ?? authSession;
+      if (!s) return;
+      try {
+        const tree = await fetchNavigationTreeApi(s.userId, s.rawRole);
+        if (tree && tree.length > 0) {
+          const { navItems, metaByKey } = convertDbTreeToNavItems(tree);
+          setMenus(navItems);
+          setMenuDbMap(metaByKey);
+        }
+      } catch {
+        // fallback to FALLBACK_MENUS if offline
+      }
+    },
+    [authSession]
+  );
+
+  // Sync user role, permitted theme colour & dynamic SQL Server menus on session restore
   useEffect(() => {
     if (!authSession) return;
     setUserRole(authSession.role);
@@ -202,17 +355,8 @@ const AppContent: React.FC = () => {
     setThemeMode('single');
     setPrimaryColor(activeHex);
     setScrollbarColor(activeHex);
+    reloadDynamicMenusFromDb(authSession);
   }, [authSession?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Apply SuperAdmin's menu order from SQL Server when loaded (filtering any legacy showcase id)
-  useEffect(() => {
-    if (!dbMenuOrder || dbMenuOrder.length === 0) return;
-    const cleanOrder = dbMenuOrder.filter((id) => id !== 'login-showcase');
-    const map = new Map(INITIAL_MENUS.map((m) => [m.id, m]));
-    const ordered = cleanOrder.map((id) => map.get(id)).filter((m): m is NavMenuItem => Boolean(m));
-    const missing = INITIAL_MENUS.filter((m) => !cleanOrder.includes(m.id));
-    if (ordered.length > 0) setMenus([...ordered, ...missing]);
-  }, [dbMenuOrder]);
 
   const scheduleIdleDbFlush = useCallback(
     (userId: string) => {
@@ -281,7 +425,6 @@ const AppContent: React.FC = () => {
     };
   }, [authSession?.userId, recentMenusLimit]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Flush Recent Menus & Last Visited Page to SQL Server on Tab Hide or Window Close (Client CR 5.4)
   useEffect(() => {
     if (!authSession) return;
     const currentUserId = authSession.userId;
@@ -312,18 +455,29 @@ const AppContent: React.FC = () => {
     };
   }, [authSession, activeMenuId, recentMenusLimit]);
 
-  const handleReorderMenus = (next: NavMenuItem[]) => {
+  // Persist user drag-and-drop reordering directly to SQL Server (dbo.UserMenuLayouts)
+  const handleReorderMenus = async (next: NavMenuItem[]) => {
     setMenus(next);
+    if (!authSession) return;
+
+    const slots: MenuReorderSlot[] = [];
+    next.forEach((p, idx) => {
+      slots.push({ menuKey: p.id, parentMenuKey: null, sortOrder: (idx + 1) * 10 });
+      p.children?.forEach((c, cIdx) => {
+        slots.push({ menuKey: c.id, parentMenuKey: p.id, sortOrder: (cIdx + 1) * 10 });
+      });
+    });
+
     try {
-      localStorage.setItem(MENU_ORDER_KEY, JSON.stringify(next.map((m) => m.id)));
+      await reorderNavigationMenusApi(authSession.userId, authSession.rawRole, slots, false);
+      toast.info('Menu Order Saved', 'Saved your new drag-and-drop menu positions.');
     } catch {
-      // ignore
+      // ignore offline
     }
   };
 
-  // Client CR 5.4: Save LastVisitedMenuId to SQL Server as user navigates
   const handleSelectMenu = (id: string) => {
-    if (!isValidMenuId(menus, id)) return;
+    if (!id || id === 'login-showcase') return;
     setActiveMenuId(id);
     try {
       localStorage.setItem(ACTIVE_MENU_KEY, id);
@@ -365,7 +519,6 @@ const AppContent: React.FC = () => {
     }
   }, []);
 
-  // Inactivity Monitor: Auto-lock session after SuperAdmin-configured idleTimeoutMinutes
   useEffect(() => {
     if (!authSession || lockState || !enableIdleTimeout || isSwitchingBranch) {
       return;
@@ -405,7 +558,6 @@ const AppContent: React.FC = () => {
     setIsSwitchingBranch(false);
     lastActivityMsRef.current = Date.now();
 
-    // Client CR 5.4: Open target page (Attendance Check-In if toggled, else user's saved last visited page, else Dashboard)
     const nextMenu = isValidMenuId(menus, session.targetMenuId)
       ? session.targetMenuId
       : 'dashboard';
@@ -418,6 +570,7 @@ const AppContent: React.FC = () => {
     } catch {
       // ignore
     }
+    reloadDynamicMenusFromDb(session);
     trackMenuLocally(session, nextMenu);
     updateUserSessionPreferencesApi(session.userId, { lastVisitedMenuId: nextMenu });
   };
@@ -428,7 +581,6 @@ const AppContent: React.FC = () => {
       idleFlushTimerRef.current = null;
     }
     if (authSession) {
-      // Client CR 5.4: Persist exact last open page to SQL Server before signing out
       await Promise.all([
         updateUserSessionPreferencesApi(authSession.userId, { lastVisitedMenuId: activeMenuId }, true),
         flushRecentMenusToDb(authSession.userId, true, recentMenusLimit),
@@ -443,7 +595,6 @@ const AppContent: React.FC = () => {
     } catch {
       // ignore
     }
-    // Reset visual accent back to default #9E007E when returning to Sign-In (Client CR 2.7 & 5.2)
     const defBrand = getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E');
     setPrimaryColor(defBrand);
     setScrollbarColor(defBrand);
@@ -492,10 +643,7 @@ const AppContent: React.FC = () => {
       });
     }
     const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
-    toast.success(
-      'Active Branch Switched',
-      `${branch.companyName} ${sep} ${branch.branchName}`
-    );
+    toast.success('Active Branch Switched', `${branch.companyName} ${sep} ${branch.branchName}`);
   };
 
   const handleForceSyncRecent = async () => {
@@ -561,6 +709,9 @@ const AppContent: React.FC = () => {
       : activeMenuMeta.label
     : activeMenuId;
 
+  const resolvedTargetModule = menuDbMap[activeMenuId]?.targetModule || activeMenuId;
+  const customSubtitle = menuDbMap[activeMenuId]?.customPageSubtitle;
+
   return (
     <>
       {lockState && (
@@ -614,31 +765,72 @@ const AppContent: React.FC = () => {
         onClearRecentMenus={handleClearRecent}
         onForceSyncRecentMenus={handleForceSyncRecent}
       >
-        {activeMenuId === 'ui-kit' ? (
+        {resolvedTargetModule === 'dashboard' ? (
+          <CustomizableDashboardPage
+            staffId={authSession.userId}
+            displayName={authSession.displayName}
+            rawRole={authSession.rawRole}
+            companyName={activeCompanyName}
+            branchName={activeBranchName}
+            onNavigateModule={handleSelectMenu}
+          />
+        ) : resolvedTargetModule === 'emp-directory' ? (
+          <EmployeeMasterDirectoryPage staffId={authSession.userId} rawRole={authSession.rawRole} />
+        ) : resolvedTargetModule === 'emp-loaded-rates' ? (
+          <LoadedHourlyRatesPage />
+        ) : resolvedTargetModule === 'emp-bulk-import' ? (
+          <BulkEmployeeImportValidatorPage staffId={authSession.userId} rawRole={authSession.rawRole} />
+        ) : resolvedTargetModule === 'emp-documents' ? (
+          <DocumentsAndSelfServicePage staffId={authSession.userId} rawRole={authSession.rawRole} />
+        ) : resolvedTargetModule === 'org-rbac' ? (
+          <OrgAndRbacGovernancePage staffId={authSession.userId} rawRole={authSession.rawRole} />
+        ) : resolvedTargetModule === 'menu-builder' ? (
+          <DynamicMenuBuilderPage
+            staffId={authSession.userId}
+            rawRole={authSession.rawRole}
+            onMenusUpdated={() => reloadDynamicMenusFromDb(authSession)}
+          />
+        ) : resolvedTargetModule === 'ui-kit' ? (
           <ControlGalleryPage />
-        ) : activeMenuId === 'app-settings' ? (
+        ) : resolvedTargetModule === 'app-settings' ? (
           <ApplicationSettingsPage onRequestLockScreen={() => triggerLockSession('manual')} />
-        ) : activeMenuId === 'releases' ? (
+        ) : resolvedTargetModule === 'releases' ? (
           <ReleaseTimelinePage />
-        ) : activeMenuId === 'manual' ? (
+        ) : resolvedTargetModule === 'audit' ? (
+          <LiveDataAuditPage />
+        ) : resolvedTargetModule === 'manual' ? (
           <Card title="PROMPT HRMS — User Manual" subtitle="Step-by-step application guide">
             <ol style={{ paddingInlineStart: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <li><strong>Studio Split Sign-In &amp; 3-Step Server-Masked OTP:</strong> Sign in with User ID / Email &amp; Password or use the 3-step One-Time Code flow (Step 1 Identify → Step 2 Read-Only Server-Masked Details → Step 3 6-Digit SMS/Email Verification). Enable <em>Open Attendance Check-In immediately</em> to jump straight to biometric check-in.</li>
-              <li><strong>SQL Server Allocated Branch Selection:</strong> After authentication, users with multiple allocated branches in <code>dbo.UserBranchAllocations</code> choose their working branch; single-branch users go straight in automatically.</li>
-              <li><strong>Default Values Table (Zero Hardcoding):</strong> Under <em>Application Settings → 5. Default Values Table (DB)</em>, SuperAdmin can update copyright text, company name, suite version, brand colour (<code>#9E007E</code>), or mobile country code (<code>+973</code>) in SQL Server and see every screen update live without code changes.</li>
-              <li><strong>Resume Last Visited Page &amp; Lock Screen:</strong> Signing out or locking the screen saves your active page in <code>dbo.AppUsers.LastVisitedMenuId</code> so your next sign-in re-opens the exact page where you left off.</li>
-              <li><strong>Permission-Gated Brand Colour:</strong> Users granted <code>CanCustomizeTheme</code> in <code>dbo.AppUsers</code> can personalize their workspace colour inside the dashboard while Sign-In always uses <code>#9E007E</code>.</li>
-              <li><strong>Global Regional Formatting:</strong> Configure Gulf Currency (<code>BHD</code> 3 decimals default), Date Format (<code>DD-MM-YYYY</code> / <code>DD-MMM-YYYY</code>), Time Format (<code>12h</code> / <code>24h</code>), and Time Zone (<code>Asia/Bahrain</code>) in <em>Application Settings</em>.</li>
+              <li><strong>Dynamic SQL Server Menus &amp; Drag-and-Drop:</strong> Open <em>Development → Dynamic Menu Builder</em> to create your own parent or sub-menus, change icons/labels, or drag-and-drop menus directly on the navigation bar.</li>
+              <li><strong>Customizable Dashboard KPIs &amp; Graphs:</strong> Admins can click <em>+ Add KPI</em> or <em>+ Add Custom Graph</em> on the Dashboard to bind live SQL Server data or custom series and set exact screen widths &amp; positions; any user can click <em>Rearrange Blocks</em> to drag-and-drop blocks up, down, or across rows.</li>
+              <li><strong>Milestone 1 Employee Master &amp; RBAC Salary Masking:</strong> Manage employees across 4 Legal Entities (CRs), 5 Business Units, and Bahrain/Kuwait jurisdictions under <em>Employees &amp; Org → Employee Master &amp; Directory</em>, with automatic field-level RBAC salary masking for Line Managers.</li>
+              <li><strong>Loaded Hourly Labour Rate API:</strong> View exact 3-decimal statutory loaded hourly rates (Base + EOSB + Leave + SIO/PIFSS) and copy <code>/api/v1/milestone1/loaded-rates</code> for PROMPT CRM &amp; Project Tracker.</li>
+              <li><strong>Bulk Spreadsheet Validator:</strong> Validate CSV batches row-by-row with downloadable error lists under <em>Bulk Spreadsheet Import</em> before committing valid records.</li>
             </ol>
           </Card>
         ) : (
           <Card
-            title={`Module: ${activePageTitle}`}
-            subtitle={`Signed in as ${authSession.displayName} (${authSession.roleTitle}) ${sep} ${activeCompanyName} ${sep} ${activeBranchName}`}
+            title={activePageTitle}
+            subtitle={
+              customSubtitle ||
+              `Signed in as ${authSession.displayName} (${authSession.roleTitle}) ${sep} ${activeCompanyName} ${sep} ${activeBranchName}`
+            }
+            extra={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<FolderKanban size={14} />}
+                onClick={() => handleSelectMenu('menu-builder')}
+              >
+                Configure Menu in Builder
+              </Button>
+            }
           >
             <p style={{ margin: 0, color: 'var(--ug-text-secondary)' }}>
-              This module placeholder will be built in the upcoming feature phase using the approved{' '}
-              <code>@controls</code> library.
+              {customSubtitle
+                ? customSubtitle
+                : 'This module will be expanded in Milestones 2–5 using the approved @controls library.'}
             </p>
           </Card>
         )}
