@@ -260,14 +260,21 @@ export const HelpPopup: React.FC<HelpPopupProps> = ({
       </Button>
 
       {open && (
-        <div className="ug-backdrop" onClick={() => setOpen(false)}>
-          <div className="ug-modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+        <div className="ug-backdrop">
+          <div
+            className="ug-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            style={{ maxWidth: 480 }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="ug-card-header">
               <div className="ug-card-title">
                 <HelpCircle size={18} style={{ color: 'var(--ug-primary)' }} />
                 {title}
               </div>
-              <button className="ug-icon-btn" onClick={() => setOpen(false)}>
+              <button type="button" className="ug-icon-btn" onClick={() => setOpen(false)} aria-label="Close dialog">
                 <X size={16} />
               </button>
             </div>

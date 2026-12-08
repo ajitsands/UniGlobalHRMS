@@ -471,6 +471,21 @@ export async function updateUserSessionPreferencesApi(
   }
 }
 
+export async function setUserDefaultBranchApi(
+  staffId: string,
+  defaultBranchId: number | null
+): Promise<AuthenticatedUserResponse> {
+  const res = await fetch(`/api/v1/auth/users/${encodeURIComponent(staffId)}/default-branch`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ defaultBranchId }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Unable to update default branch.'));
+  }
+  return (await res.json()) as AuthenticatedUserResponse;
+}
+
 export async function changeUserPasswordApi(
   staffId: string,
   currentPassword: string,

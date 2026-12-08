@@ -12,6 +12,7 @@ public class HrmsDbContext : DbContext
     public DbSet<DataAuditLog> DataAuditLogs => Set<DataAuditLog>();
     public DbSet<UserInteractionLog> UserInteractionLogs => Set<UserInteractionLog>();
     public DbSet<UserRecentMenuState> UserRecentMenuStates => Set<UserRecentMenuState>();
+    public DbSet<UserFavoriteMenu> UserFavoriteMenus => Set<UserFavoriteMenu>();
     public DbSet<SystemDefaultValue> SystemDefaultValues => Set<SystemDefaultValue>();
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<Branch> Branches => Set<Branch>();
@@ -79,6 +80,18 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.UserId).HasMaxLength(100).IsRequired();
             e.HasIndex(x => x.UserId).IsUnique();
             e.Property(x => x.UserDisplayName).HasMaxLength(150);
+        });
+
+        modelBuilder.Entity<UserFavoriteMenu>(e =>
+        {
+            e.ToTable("UserFavoriteMenus");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UserId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.MenuId).HasMaxLength(80).IsRequired();
+            e.HasIndex(x => new { x.UserId, x.MenuId }).IsUnique();
+            e.Property(x => x.Label).HasMaxLength(150);
+            e.Property(x => x.LabelAr).HasMaxLength(150);
+            e.Property(x => x.ParentLabel).HasMaxLength(150);
         });
 
         modelBuilder.Entity<SystemDefaultValue>(e =>

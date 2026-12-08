@@ -435,9 +435,23 @@ export async function resetUserMenuLayoutApi(staffId: string): Promise<void> {
 
 // ---------------- Dashboard ----------------
 
-export async function fetchResolvedDashboardApi(staffId?: string): Promise<DashboardBlockItem[]> {
+export async function fetchResolvedDashboardApi(
+  staffId?: string,
+  filters?: {
+    companyId?: number | null;
+    branchId?: number | null;
+    businessUnitId?: number | null;
+    role?: string;
+  }
+): Promise<DashboardBlockItem[]> {
   const qs = new URLSearchParams({ _t: String(Date.now()) });
   if (staffId) qs.set('staffId', staffId);
+  if (filters?.role) qs.set('role', filters.role);
+  if (filters?.companyId && filters.companyId > 0) qs.set('companyId', String(filters.companyId));
+  if (filters?.branchId && filters.branchId > 0) qs.set('branchId', String(filters.branchId));
+  if (filters?.businessUnitId && filters.businessUnitId > 0) {
+    qs.set('businessUnitId', String(filters.businessUnitId));
+  }
   const res = await fetch(`/api/v1/dashboard?${qs.toString()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Unable to load dashboard widgets.');
   return (await res.json()) as DashboardBlockItem[];

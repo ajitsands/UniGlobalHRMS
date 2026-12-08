@@ -488,8 +488,8 @@ export const PasswordResetOtpModal: React.FC<PasswordResetOtpModalProps> = ({
           <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: '0.88rem', color: 'var(--ug-text-secondary)', lineHeight: 1.5 }}>
               {isAr
-                ? 'أدخل البريد الإلكتروني المؤسسي أو الرقم الوظيفي لإرسال رمز التحقق إلى رقم جوالك المسجل في ملفك الوظيفي.'
-                : 'Enter your corporate email or Staff ID. A 6-digit verification code will be sent to the mobile number registered on your staff record.'}
+                ? 'أدخل البريد الإلكتروني المؤسسي أو الرقم الوظيفي لإرسال رمز التحقق عبر رسالة SMS فقط إلى رقم جوالك المسجل في ملفك الوظيفي.'
+                : 'Enter your corporate email or Staff ID. A 6-digit verification code will be sent strictly by SMS to the mobile number registered on your staff record.'}
             </div>
 
             <div className="ug-field">

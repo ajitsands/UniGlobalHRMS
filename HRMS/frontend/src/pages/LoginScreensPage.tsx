@@ -19,7 +19,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Building2,
   CalendarCheck2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   Eye,
@@ -28,6 +31,7 @@ import {
   IdCard,
   Lock,
   Mail,
+  Search,
   Shield,
   ShieldCheck,
   Smartphone,
@@ -57,6 +61,7 @@ export interface AuthenticatedSession {
   rawRole: string;
   canCustomizeTheme: boolean;
   preferredColorHex?: string | null;
+  defaultBranchId?: number | null;
   branchId: number;
   branchCode: string;
   branchName: string;
@@ -186,14 +191,18 @@ function getInitials(name: string): string {
 }
 
 /* ============================================================================
-   POST-SIGN-IN BRANCH SELECTION SCREEN (Client CR 5.1 & Mobile Screen 5)
-   100% DB-Driven: Shows ONLY branches allocated to the signed-in user in SQL Server
+   POST-SIGN-IN BRANCH SELECTION SCREEN (Client Follow-up CR 9.1 & PROMPT ERP Fig 9-A)
+   - Shown ONLY on first sign-in or when user has no valid default branch saved
+   - 2+ branches: opens with NO branch selected and Confirm disabled
+   - 1 branch: opens with that single branch pre-selected and Confirm active
+   - Includes Search box, branch code, name, company logo, and no "Remember my choice"
    ============================================================================ */
 export interface BranchSelectionScreenProps {
   user: AuthenticatedUserResponse;
   openAttendanceImmediately: boolean;
   brandHex: string;
-  onBranchConfirmed: (branch: AllocatedBranchItem, rememberChoice: boolean) => void;
+  brandDarkHex?: string;
+  onBranchConfirmed: (branch: AllocatedBranchItem, rememberChoice?: boolean) => void;
   onCancelSignOut: () => void;
 }
 
@@ -201,38 +210,51 @@ export const BranchSelectionScreen: React.FC<BranchSelectionScreenProps> = ({
   user,
   openAttendanceImmediately,
   brandHex,
+  brandDarkHex,
   onBranchConfirmed,
   onCancelSignOut,
 }) => {
-  const { language, formatCopyrightLine } = useTheme();
+  const { language, getDefaultText, formatCopyrightLine } = useTheme();
   const isAr = language === 'ar';
+  const effectiveDarkHex = brandDarkHex || getDefaultText('DEFAULT_BRAND_DARK_COLOR', '#78005F');
 
-  const initialBranchId = useMemo(() => {
-    if (
-      user.preferredBranchId &&
-      user.allocatedBranches.some((b) => b.branchId === user.preferredBranchId)
-    ) {
-      return user.preferredBranchId;
+  // CR 9.1.3 & 9.1.4:
+  // - Only 1 allocated branch -> pre-selected by default (Confirm active)
+  // - 2+ allocated branches -> nothing pre-selected (Confirm disabled until user clicks a branch)
+  const initialBranchId = useMemo<number | null>(() => {
+    if (user.allocatedBranches.length === 1) {
+      return user.allocatedBranches[0].branchId;
     }
-    const def = user.allocatedBranches.find((b) => b.isDefault);
-    return def ? def.branchId : user.allocatedBranches[0]?.branchId ?? 0;
-  }, [user]);
+    return null;
+  }, [user.allocatedBranches]);
 
-  const [selectedBranchId, setSelectedBranchId] = useState<number>(initialBranchId);
-  const [rememberChoice, setRememberChoice] = useState<boolean>(Boolean(user.preferredBranchId));
+  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(initialBranchId);
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const firstName = useMemo(() => {
-    const label = isAr && user.displayNameAr ? user.displayNameAr : user.displayName;
-    return label.trim().split(/\s+/)[0] || label;
-  }, [isAr, user.displayName, user.displayNameAr]);
+  useEffect(() => {
+    setSelectedBranchId(initialBranchId);
+  }, [initialBranchId]);
 
-  const handleContinue = (e: React.FormEvent) => {
+  const filteredBranches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return user.allocatedBranches;
+    return user.allocatedBranches.filter(
+      (b) =>
+        b.branchCode.toLowerCase().includes(q) ||
+        b.branchName.toLowerCase().includes(q) ||
+        (b.branchNameAr && b.branchNameAr.toLowerCase().includes(q)) ||
+        b.companyName.toLowerCase().includes(q) ||
+        (b.companyNameAr && b.companyNameAr.toLowerCase().includes(q)) ||
+        (b.city && b.city.toLowerCase().includes(q))
+    );
+  }, [user.allocatedBranches, searchQuery]);
+
+  const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault();
-    const chosen =
-      user.allocatedBranches.find((b) => b.branchId === selectedBranchId) ??
-      user.allocatedBranches[0];
+    if (selectedBranchId === null) return;
+    const chosen = user.allocatedBranches.find((b) => b.branchId === selectedBranchId);
     if (chosen) {
-      onBranchConfirmed(chosen, rememberChoice);
+      onBranchConfirmed(chosen, false);
     }
   };
 
@@ -241,19 +263,22 @@ export const BranchSelectionScreen: React.FC<BranchSelectionScreenProps> = ({
       className="ug-login-scope"
       style={{
         ['--ug-primary' as string]: brandHex,
-        ['--ug-primary-hover' as string]: darkenHex(brandHex, 0.14),
+        ['--ug-primary-hover' as string]: effectiveDarkHex,
         ['--ug-primary-soft' as string]: hexToRgba(brandHex, 0.1),
         ['--ug-active-bg' as string]: brandHex,
+        ['--ug-auth-brand' as string]: brandHex,
+        ['--ug-auth-brand-dark' as string]: effectiveDarkHex,
+        ['--ug-auth-brand-shadow' as string]: `0 8px 16px ${hexToRgba(brandHex, 0.24)}`,
         background: '#F8FAFC',
         justifyContent: 'space-between',
         padding: '24px 18px',
       }}
     >
-      {/* Top Header matching Mobile Screen 5 */}
+      {/* Top Header */}
       <div
         style={{
           width: '100%',
-          maxWidth: 480,
+          maxWidth: 520,
           margin: '0 auto',
           display: 'flex',
           alignItems: 'center',
@@ -284,124 +309,220 @@ export const BranchSelectionScreen: React.FC<BranchSelectionScreenProps> = ({
         </button>
       </div>
 
-      {/* Main Branch Selection Card */}
+      {/* Main Branch Selection Card — Matches PROMPT ERP Figure 9-A */}
       <form
-        onSubmit={handleContinue}
+        onSubmit={handleConfirm}
         className="ug-login-fade-panel"
         style={{
           width: '100%',
-          maxWidth: 480,
+          maxWidth: 520,
           margin: '18px auto',
           background: '#FFFFFF',
           border: '1px solid #E2E8F0',
-          borderRadius: 20,
+          borderRadius: 16,
           padding: '28px 24px',
           boxShadow: '0 16px 40px rgba(15, 23, 42, 0.06)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 18,
+          gap: 16,
         }}
       >
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.65rem', fontWeight: 800, color: '#1C252E' }}>
-            {isAr ? 'اختر الفرع' : 'Select branch'}
+        <div style={{ textAlign: 'center' }}>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              margin: '0 auto 10px',
+              borderRadius: 12,
+              background: hexToRgba(brandHex, 0.09),
+              color: brandHex,
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
+            <Building2 size={26} />
+          </div>
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#637381', marginBottom: 4 }}>
+            {getDefaultText('COMPANY_NAME', 'UniGlobal Consultancy Services W.L.L.')}
+          </div>
+          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: '#1C252E' }}>
+            {isAr ? 'اختر الفرع الخاص بك' : 'Select your branch'}
           </h1>
-          <p style={{ margin: '6px 0 0', fontSize: '0.96rem', color: '#637381' }}>
+          <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: '#637381' }}>
             {isAr
-              ? `مرحباً ${firstName}، اختر الفرع الذي ترغب بالعمل فيه اليوم.`
-              : `Hi ${firstName}, choose where you want to work today.`}
+              ? 'اختر الفرع للمتابعة إلى النظام'
+              : 'Select your branch to continue'}
           </p>
         </div>
 
-        <div role="radiogroup" aria-label="Allocated branches" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {user.allocatedBranches.map((br) => {
-            const selected = br.branchId === selectedBranchId;
-            return (
-              <button
-                key={br.branchId}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setSelectedBranchId(br.branchId)}
-                style={{
-                  width: '100%',
-                  textAlign: 'start',
-                  padding: '16px 18px',
-                  borderRadius: 14,
-                  border: selected ? `2px solid ${brandHex}` : '1px solid #D8DEE6',
-                  background: selected ? hexToRgba(brandHex, 0.05) : '#FFFFFF',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    border: selected ? `6px solid ${brandHex}` : '2px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    flexShrink: 0,
-                    boxSizing: 'border-box',
-                  }}
-                />
-                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                  <strong style={{ fontSize: '0.98rem', color: '#1C252E' }}>
-                    {isAr && br.companyNameAr ? br.companyNameAr : br.companyName}
-                  </strong>
-                  <span style={{ fontSize: '0.88rem', color: '#637381' }}>
-                    {isAr && br.branchNameAr ? br.branchNameAr : br.branchName}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
+        {/* Search Box (Client CR 9.1.2 & PROMPT ERP Figure 9-A) */}
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          <Search
+            size={16}
+            style={{
+              position: 'absolute',
+              insetInlineStart: 14,
+              color: '#919EAB',
+              pointerEvents: 'none',
+            }}
+          />
+          <input
+            type="search"
+            className="ug-input"
+            style={{ width: '100%', paddingInlineStart: 38, minHeight: 44, borderRadius: 8 }}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={isAr ? 'بحث برمز أو اسم الفرع...' : 'Search'}
+            aria-label={isAr ? 'بحث في الفروع المخصصة' : 'Search allocated branches'}
+          />
         </div>
 
-        <p style={{ margin: 0, fontSize: '0.82rem', color: '#637381', lineHeight: 1.5 }}>
-          {isAr
-            ? 'تظهر فقط الفروع المخصصة لحسابك في قاعدة البيانات. في حال وجود فرع واحد يتم تخطي هذه الخطوة تلقائياً.'
-            : 'Only the branches allocated to your user are listed. With one branch, this step is skipped.'}
-        </p>
+        <div
+          role="radiogroup"
+          aria-label="Allocated branches"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            maxHeight: 280,
+            overflowY: 'auto',
+            paddingInlineEnd: 2,
+          }}
+        >
+          {filteredBranches.length === 0 ? (
+            <div
+              style={{
+                padding: '18px 14px',
+                textAlign: 'center',
+                borderRadius: 10,
+                border: '1px dashed #CBD5E1',
+                color: '#637381',
+                fontSize: '0.88rem',
+              }}
+            >
+              {isAr ? 'لا توجد فروع مطابقة للبحث.' : 'No allocated branches match your search.'}
+            </div>
+          ) : (
+            filteredBranches.map((br) => {
+              const selected = br.branchId === selectedBranchId;
+              return (
+                <button
+                  key={br.branchId}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setSelectedBranchId(br.branchId)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'start',
+                    padding: '13px 16px',
+                    borderRadius: 10,
+                    border: selected ? `2px solid ${brandHex}` : '1px solid #E2E8F0',
+                    background: selected ? hexToRgba(brandHex, 0.05) : '#FFFFFF',
+                    cursor: 'pointer',
+                    display: 'grid',
+                    gridTemplateColumns: 'auto 1fr auto',
+                    alignItems: 'center',
+                    gap: 14,
+                    transition: 'all 0.16s ease',
+                  }}
+                >
+                  {/* Branch Code Column (PROMPT ERP Fig 9-A) */}
+                  <span
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: '0.8rem',
+                      fontWeight: 800,
+                      color: selected ? brandHex : '#475569',
+                      background: selected ? hexToRgba(brandHex, 0.12) : '#F1F5F9',
+                      padding: '4px 8px',
+                      borderRadius: 6,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {br.branchCode}
+                  </span>
 
-        <Checkbox
-          checked={rememberChoice}
-          onChange={setRememberChoice}
-          label={isAr ? 'تذكر اختياري' : 'Remember my choice'}
-        />
+                  {/* Branch & Company Name */}
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <strong
+                      style={{
+                        fontSize: '0.94rem',
+                        color: '#1C252E',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {isAr && br.branchNameAr ? br.branchNameAr : br.branchName}
+                    </strong>
+                    <span
+                      style={{
+                        fontSize: '0.8rem',
+                        color: '#637381',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {isAr && br.companyNameAr ? br.companyNameAr : br.companyName}
+                    </span>
+                  </span>
 
+                  {/* Branch / Company Logo Badge (PROMPT ERP Fig 9-A) */}
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: '50%',
+                      border: selected ? `2px solid ${brandHex}` : '1px solid #E2E8F0',
+                      background: '#F8FAFC',
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: brandHex,
+                      fontWeight: 800,
+                      fontSize: '0.72rem',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {br.companyCode || 'UG'}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {/* Confirm Button — Disabled until a branch is selected (CR 7.4 & 9.1.3) */}
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          style={{ width: '100%', justifyContent: 'center', minHeight: 52 }}
+          disabled={selectedBranchId === null}
+          style={{ width: '100%', justifyContent: 'center' }}
         >
-          {isAr ? 'متابعة' : 'Continue'}
+          {isAr ? 'تأكيد' : 'Confirm'}
         </Button>
 
-        <div style={{ textAlign: 'center', fontSize: '0.82rem', color: '#637381' }}>
-          {openAttendanceImmediately
+        <div style={{ textAlign: 'center', fontSize: '0.79rem', color: '#637381', lineHeight: 1.45 }}>
+          {openAttendanceImmediately && typeof window !== 'undefined' && window.innerWidth <= 900
             ? isAr
-              ? 'سيتم فتح شاشة تسجيل الحضور مباشرة.'
-              : 'Then opens Attendance Check-In immediately.'
+              ? 'سيتم فتح شاشة تسجيل الحضور مباشرة. يمكنك تعيين الفرع الافتراضي عبر النجمة (★) في الترويسة.'
+              : 'Opens Attendance Check-In next. Use the ★ star in the header branch menu to set your default branch.'
             : isAr
-            ? 'سيتم فتح آخر صفحة قمت بزيارتها قبل تسجيل الخروج.'
-            : 'Then opens the last page you used before signing out.'}
+            ? 'بعد الدخول يمكنك تبديل الفرع أو تثبيت الفرع الافتراضي عبر النجمة (★) في أعلى الشاشة.'
+            : 'Once inside, use the header branch dropdown ★ star to set your default branch for future sign-ins.'}
         </div>
       </form>
 
-      {/* Consistent DB Copyright Line (Client CR 4.2) */}
+      {/* Consistent DB Copyright Line — Single Line on Desktop */}
       <div
+        className="ug-login-copyright-line"
         style={{
           width: '100%',
-          maxWidth: 480,
           margin: '0 auto',
           textAlign: 'center',
-          fontSize: '0.78rem',
           color: '#637381',
           lineHeight: 1.5,
         }}
@@ -430,12 +551,14 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
   const toast = useToast();
   const isAr = language === 'ar';
 
-  // Brand colours & regional format strictly from dbo.SystemDefaultValues (Client CR 1.1, 2.1, 2.7, 4.1)
+  // Brand colours & regional format strictly from dbo.SystemDefaultValues (Client CR 1.1, 2.1, 2.7, 4.1, 7.4, 12)
   const signInBrandHex = getDefaultText('DEFAULT_BRAND_COLOR', '#9E007E');
-  const signInGradEndHex = getDefaultText('DEFAULT_BRAND_GRADIENT_END', '#C84AA5');
+  const signInBrandDarkHex = getDefaultText('DEFAULT_BRAND_DARK_COLOR', '#78005F');
+  const signInGradEndHex = getDefaultText('DEFAULT_BRAND_GRADIENT_END', '#B02E8C');
   const defaultTz = (getDefaultText('DEFAULT_TIMEZONE', 'Asia/Bahrain') || 'Asia/Bahrain') as GulfTimeZoneId;
   const defaultDateFmt = (getDefaultText('DEFAULT_DATE_FORMAT', 'DD-MM-YYYY') || 'DD-MM-YYYY') as AppDateFormat;
   const productName = getDefaultText('PRODUCT_NAME', 'PROMPT HRMS');
+  const chipsRowRef = useRef<HTMLDivElement | null>(null);
 
   // Left Panel Module Spotlight (No Attendance tab, No Open Module button — CR 1.2 & 1.3)
   const [activeModuleId, setActiveModuleId] = useState<string>('employees');
@@ -513,12 +636,13 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
     setPrimaryColor(userHex);
     setScrollbarColor(userHex);
 
-    // Client CR 2.8 & 5.4:
-    // If "Open Attendance Check-In immediately" was turned ON -> 'att-biometric'
-    // Otherwise -> user's saved LastVisitedMenuId from SQL Server, or 'dashboard' on first sign-in
-    const resolvedTargetMenu = openAttendanceCheckIn
-      ? 'att-biometric'
-      : authUser.lastVisitedMenuId || 'dashboard';
+    // Client CR 2.8, 5.4 & Follow-up CR 7.3:
+    // "Open Attendance Check-In immediately" applies ONLY on mobile viewports (<= 900px)
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 900;
+    const resolvedTargetMenu =
+      openAttendanceCheckIn && isMobileViewport
+        ? 'att-biometric'
+        : authUser.lastVisitedMenuId || 'dashboard';
 
     if (rememberBranchChoice) {
       await updateUserSessionPreferencesApi(authUser.userId, {
@@ -543,6 +667,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
       rawRole: authUser.role,
       canCustomizeTheme: authUser.canCustomizeTheme,
       preferredColorHex: authUser.preferredColorHex,
+      defaultBranchId: authUser.preferredBranchId ?? null,
       branchId: selectedBranch.branchId,
       branchCode: selectedBranch.branchCode,
       branchName: selectedBranch.branchName,
@@ -557,11 +682,11 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
     });
   };
 
-  // Post-auth Branch Allocation Router (CR 5.1.1 – 5.1.4)
+  // Post-auth Branch Allocation Router (Follow-up CR 9.1.1 – 9.1.6 & 9.2.4)
   const routeAuthenticatedUser = async (authUser: AuthenticatedUserResponse) => {
     const branches = authUser.allocatedBranches || [];
     if (branches.length === 0) {
-      // CR 5.1.4: User has NO branch assigned in SQL Server -> block sign-in
+      // CR 9.1.5 / 5.1.4: User has NO branch assigned in SQL Server -> block sign-in
       setFormError(
         isAr
           ? 'لا يوجد أي فرع مخصص لحسابك. يرجى التواصل مع مسؤول النظام.'
@@ -570,13 +695,19 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
       return;
     }
 
-    if (branches.length === 1) {
-      // CR 5.1.2: User has ONE branch -> select automatically and skip Branch Selection screen
-      await finalizeSessionWithBranch(authUser, branches[0], false);
+    // CR 9.1.1, 9.1.6 & 9.2.4:
+    // If user has a valid saved Default Branch that is still allocated to them -> open directly without selection screen!
+    const savedDefaultBranch = authUser.preferredBranchId
+      ? branches.find((b) => b.branchId === authUser.preferredBranchId)
+      : undefined;
+
+    if (savedDefaultBranch) {
+      await finalizeSessionWithBranch(authUser, savedDefaultBranch, false);
       return;
     }
 
-    // CR 5.1.3: User has MORE THAN ONE branch -> show Select branch screen
+    // First sign-in or no default branch set (or default branch was removed from allocation):
+    // Show Select your branch screen (1 branch = pre-selected & Confirm active; 2+ branches = nothing selected & Confirm disabled)
     setPendingBranchUser(authUser);
   };
 
@@ -702,28 +833,32 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
     }
   };
 
-  // Render Post-Sign-In Branch Selection Screen when user has 2+ allocated branches (CR 5.1)
+  // Render Post-Sign-In Branch Selection Screen on first sign-in / when no default branch is saved (CR 9.1)
   if (pendingBranchUser) {
     return (
       <BranchSelectionScreen
         user={pendingBranchUser}
         openAttendanceImmediately={openAttendanceCheckIn}
         brandHex={signInBrandHex}
+        brandDarkHex={signInBrandDarkHex}
         onBranchConfirmed={(branch, remember) =>
-          finalizeSessionWithBranch(pendingBranchUser, branch, remember)
+          finalizeSessionWithBranch(pendingBranchUser, branch, Boolean(remember))
         }
         onCancelSignOut={() => setPendingBranchUser(null)}
       />
     );
   }
 
-  // Scoped tokens: Sign-In ALWAYS uses #9E007E -> #C84AA5 (CR 1.1 & 2.7)
+  // Scoped tokens: Sign-In uses DB brand tokens #9E007E / #78005F & WCAG AA gradient #9E007E -> #B02E8C (CR 1.1, 7.4, 12)
   const heroBgGradient = `linear-gradient(135deg, ${signInBrandHex} 0%, ${signInGradEndHex} 100%)`;
   const scopedVars: React.CSSProperties = {
     ['--ug-primary' as string]: signInBrandHex,
-    ['--ug-primary-hover' as string]: darkenHex(signInBrandHex, 0.14),
+    ['--ug-primary-hover' as string]: signInBrandDarkHex,
     ['--ug-primary-soft' as string]: hexToRgba(signInBrandHex, 0.11),
     ['--ug-active-bg' as string]: signInBrandHex,
+    ['--ug-auth-brand' as string]: signInBrandHex,
+    ['--ug-auth-brand-dark' as string]: signInBrandDarkHex,
+    ['--ug-auth-brand-shadow' as string]: `0 8px 16px ${hexToRgba(signInBrandHex, 0.24)}`,
   };
 
   const formatCountdown = (sec: number) => {
@@ -878,9 +1013,9 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
               <h2
                 style={{
                   margin: 0,
-                  fontSize: 'clamp(1.18rem, 2.5vw, 2.45rem)',
+                  fontSize: 'clamp(1.38rem, 2.4vw, 2.42rem)',
                   fontWeight: 800,
-                  lineHeight: 1.15,
+                  lineHeight: 1.2,
                   letterSpacing: '-0.4px',
                 }}
               >
@@ -903,22 +1038,57 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
               )}
             </p>
 
-            {/* 5 Module Tabs (Attendance removed per CR 1.3; horizontal scroll on mobile per CR 6.2) */}
+            {/* 5 Module Tabs (Horizontal scroll with clear sideways scroll indicator on mobile — CR 8.1) */}
             {authTab === 'password' && (
-              <div className="ug-login-hero-chips-row" role="tablist" aria-label="Product modules">
-                {STUDIO_MODULES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeModuleId === m.id}
-                    className={`ug-login-hero-chip ${activeModuleId === m.id ? 'active' : ''}`}
-                    onClick={() => setActiveModuleId(m.id)}
-                  >
-                    {m.icon}
-                    {isAr ? m.titleAr : m.title}
-                  </button>
-                ))}
+              <div className="ug-login-hero-chips-wrap">
+                <div
+                  ref={chipsRowRef}
+                  className="ug-login-hero-chips-row"
+                  role="tablist"
+                  aria-label="Product modules"
+                >
+                  {STUDIO_MODULES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeModuleId === m.id}
+                      className={`ug-login-hero-chip ${activeModuleId === m.id ? 'active' : ''}`}
+                      onClick={() => setActiveModuleId(m.id)}
+                    >
+                      {m.icon}
+                      {isAr ? m.titleAr : m.title}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="ug-login-mobile-only"
+                  aria-label={isAr ? 'تمرير وحدات النظام' : 'Scroll more modules'}
+                  onClick={() => {
+                    chipsRowRef.current?.scrollBy({
+                      left: isAr ? -140 : 140,
+                      behavior: 'smooth',
+                    });
+                  }}
+                  style={{
+                    position: 'absolute',
+                    insetInlineEnd: -2,
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    border: '1px solid rgba(255, 255, 255, 0.45)',
+                    background: 'rgba(120, 0, 95, 0.88)',
+                    color: '#ffffff',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0,
+                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.22)',
+                  }}
+                >
+                  {isAr ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+                </button>
               </div>
             )}
 
@@ -973,7 +1143,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
             </div>
           </div>
 
-          {/* Desktop Left Panel Footer from dbo.SystemDefaultValues (CR 1.4, 4.1, 4.2) */}
+          {/* Desktop Left Panel Security Line ONLY — Duplicate copyright removed per Follow-up CR 7.1 */}
           <div
             className="ug-login-desktop-only"
             style={{
@@ -984,8 +1154,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
               opacity: 0.94,
             }}
           >
-            <div>{formatCopyrightLine()}</div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, opacity: 0.9 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, opacity: 0.92 }}>
               <ShieldCheck size={14} />
               <span>
                 {getDefaultText(
@@ -1182,8 +1351,8 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
                   )}
                 </div>
 
-                {/* 6. Open Attendance Check-In immediately (Off by default — CR 2.8) */}
-                <div style={{ paddingTop: 2 }}>
+                {/* 6. Open Attendance Check-In immediately — MOBILE ONLY per Follow-up CR 7.3 */}
+                <div className="ug-login-mobile-only" style={{ paddingTop: 2 }}>
                   <SwitchToggle
                     checked={openAttendanceCheckIn}
                     onChange={setOpenAttendanceCheckIn}
@@ -1227,15 +1396,14 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
                   </button>
                 </div>
 
-                {/* 8. Sign in button */}
+                {/* 8. Sign in button — Exact PROMPT ERP style, plain "Sign in" without arrow (CR 7.4) */}
                 <Button
                   type="submit"
                   variant="primary"
                   size="lg"
                   style={{ width: '100%', justifyContent: 'center' }}
                 >
-                  <span>{isAr ? 'تسجيل الدخول' : 'Sign in'}</span>
-                  {isAr ? <ArrowLeft size={17} /> : <ArrowRight size={17} />}
+                  {isAr ? 'تسجيل الدخول' : 'Sign in'}
                 </Button>
               </form>
             )}
@@ -1398,8 +1566,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
                       size="lg"
                       style={{ width: '100%', justifyContent: 'center' }}
                     >
-                      <span>{isAr ? 'متابعة' : 'Continue'}</span>
-                      {isAr ? <ArrowLeft size={17} /> : <ArrowRight size={17} />}
+                      {isAr ? 'متابعة' : 'Continue'}
                     </Button>
                   </form>
                 )}
@@ -1698,16 +1865,18 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
                       </button>
                     </div>
 
-                    {/* Open Attendance Check-In immediately on OTP tab too (CR 2.8.3) */}
-                    <SwitchToggle
-                      checked={openAttendanceCheckIn}
-                      onChange={setOpenAttendanceCheckIn}
-                      label={
-                        isAr
-                          ? 'فتح شاشة تسجيل الحضور فور الدخول'
-                          : 'Open Attendance Check-In immediately'
-                      }
-                    />
+                    {/* Open Attendance Check-In immediately on OTP tab — MOBILE ONLY per Follow-up CR 7.3 */}
+                    <div className="ug-login-mobile-only">
+                      <SwitchToggle
+                        checked={openAttendanceCheckIn}
+                        onChange={setOpenAttendanceCheckIn}
+                        label={
+                          isAr
+                            ? 'فتح شاشة تسجيل الحضور فور الدخول'
+                            : 'Open Attendance Check-In immediately'
+                        }
+                      />
+                    </div>
 
                     <Button
                       type="submit"
@@ -1715,7 +1884,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
                       size="lg"
                       style={{ width: '100%', justifyContent: 'center' }}
                     >
-                      {isAr ? 'تحقق وتسجيل الدخول' : 'Verify & Sign in'}
+                      {isAr ? 'تحقق وتسجيل الدخول' : 'Verify'}
                     </Button>
                   </form>
                 )}
@@ -1723,23 +1892,21 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
             )}
           </div>
 
-          {/* 9. Footer Text from dbo.SystemDefaultValues (CR 2.9.9, 4.1, 4.2) */}
+          {/* 9. Footer Text from dbo.SystemDefaultValues — Single Line Copyright (CR 2.9.9, 4.1, 4.2, 7.1) */}
           <div
             style={{
               width: '100%',
-              maxWidth: 420,
               margin: '0 auto',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               gap: 4,
               textAlign: 'center',
-              fontSize: '0.76rem',
               color: '#637381',
               lineHeight: 1.45,
             }}
           >
-            <div>{formatCopyrightLine()}</div>
+            <div className="ug-login-copyright-line">{formatCopyrightLine()}</div>
             <div className="ug-login-desktop-only" style={{ fontSize: '0.74rem', color: '#919EAB' }}>
               {getDefaultText('FOOTER_LINKS_TEXT', 'Privacy · SLA Terms · Audit Policy')}
             </div>

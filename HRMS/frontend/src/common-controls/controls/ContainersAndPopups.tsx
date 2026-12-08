@@ -125,12 +125,13 @@ export const Tabs: React.FC<{ items: TabItem[] }> = ({ items }) => {
   );
 };
 
-/* ---------------- Modal ---------------- */
+/* ---------------- Modal (Strict Dialog Window — Closes Only via User Action) ---------------- */
 export interface ModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  closeOnBackdropClick?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -140,6 +141,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   size = 'md',
+  closeOnBackdropClick = false,
   footer,
   children,
 }) => {
@@ -147,11 +149,21 @@ export const Modal: React.FC<ModalProps> = ({
   const maxWidth = { sm: 400, md: 560, lg: 760, xl: 980 }[size];
 
   return (
-    <div className="ug-backdrop" onClick={onClose}>
-      <div className="ug-modal" style={{ maxWidth }} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="ug-backdrop"
+      onClick={closeOnBackdropClick ? onClose : undefined}
+    >
+      <div
+        className="ug-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        style={{ maxWidth }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="ug-card-header">
           <div className="ug-card-title">{title}</div>
-          <button type="button" className="ug-icon-btn" onClick={onClose} aria-label="Close modal">
+          <button type="button" className="ug-icon-btn" onClick={onClose} aria-label="Close dialog">
             <X size={16} />
           </button>
         </div>

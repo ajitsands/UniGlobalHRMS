@@ -200,7 +200,11 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
 
   useEffect(() => {
     fetchAllDefaultValues()
-      .then((rows) => setDefaultRows(rows))
+      .then((rows) =>
+        setDefaultRows(
+          rows.filter((r) => r.key.trim().toUpperCase() !== 'OTP_TESTING_DISPLAY_ENABLED')
+        )
+      )
       .catch(() => {});
     reloadBranchesAndStaff();
   }, []);

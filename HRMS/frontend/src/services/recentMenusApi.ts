@@ -3,8 +3,19 @@ export interface RecentMenuEntry {
   label: string;
   labelAr: string;
   parentLabel?: string;
+  branchId?: number;
+  branchName?: string;
+  branchNameAr?: string;
   accessedAtUtc: string;
   visitCount: number;
+}
+
+export interface FavoriteMenuEntry {
+  menuId: string;
+  label: string;
+  labelAr: string;
+  parentLabel?: string;
+  createdAtUtc?: string;
 }
 
 export interface LocalRecentMenusCache {
@@ -16,7 +27,12 @@ export interface LocalRecentMenusCache {
 }
 
 const API_BASE = '/api/v1/recent-menus';
+const FAV_API_BASE = '/api/v1/favorite-menus';
 const DEFAULT_MAX_RECENT_ITEMS = 10;
+
+function recentEntryKey(item: { menuId: string; branchId?: number | null }): string {
+  return `${(item.menuId || '').trim().toLowerCase()}::${item.branchId ?? 0}`;
+}
 
 function clampLimit(limit?: number): number {
   const n = Number(limit);
@@ -101,17 +117,18 @@ export async function hydrateRecentMenusOnLogin(
     };
     const remoteItems = Array.isArray(remote.items) ? remote.items : [];
 
-    // If local had unsaved clicks, merge local + remote by menuId and flush back
+    // If local had unsaved clicks, merge local + remote by (menuId + branchId) and flush back
     if (local.dirty && local.items.length > 0) {
       const mergedMap = new Map<string, RecentMenuEntry>();
       for (const item of [...local.items, ...remoteItems]) {
-        const existing = mergedMap.get(item.menuId);
+        const mKey = recentEntryKey(item);
+        const existing = mergedMap.get(mKey);
         if (!existing) {
-          mergedMap.set(item.menuId, item);
+          mergedMap.set(mKey, item);
         } else {
           const newer =
             item.accessedAtUtc >= existing.accessedAtUtc ? item : existing;
-          mergedMap.set(item.menuId, {
+          mergedMap.set(mKey, {
             ...newer,
             visitCount: Math.max(item.visitCount || 1, existing.visitCount || 1),
           });
@@ -150,30 +167,42 @@ export async function hydrateRecentMenusOnLogin(
 
 /**
  * STAGE 2 (ON MENU ACCESS — LOCAL ONLY, 0 DB CALLS):
- * Updates Local Storage instantaneously (< 1 ms) with the latest Date & Time stamp,
- * deduplicating by menuId and strictly capping at SuperAdmin's configured RecentMenusLimit.
+ * Updates Local Storage instantaneously (< 1 ms) with the latest Date, Time & Branch context (CR 10.2),
+ * deduplicating by (menuId + branchId) and strictly capping at SuperAdmin's configured RecentMenusLimit.
  */
 export function recordMenuAccessLocal(
   userId: string,
   userDisplayName: string,
-  menu: { menuId: string; label: string; labelAr: string; parentLabel?: string },
+  menu: {
+    menuId: string;
+    label: string;
+    labelAr: string;
+    parentLabel?: string;
+    branchId?: number;
+    branchName?: string;
+    branchNameAr?: string;
+  },
   maxItems = DEFAULT_MAX_RECENT_ITEMS
 ): LocalRecentMenusCache {
   const cleanId = (userId || 'ADMIN-01').trim().toUpperCase();
   const cap = clampLimit(maxItems);
   const current = readLocalRecentCache(cleanId, userDisplayName, 50);
-  const existing = current.items.find((i) => i.menuId === menu.menuId);
+  const targetKey = recentEntryKey(menu);
+  const existing = current.items.find((i) => recentEntryKey(i) === targetKey);
 
   const updatedEntry: RecentMenuEntry = {
     menuId: menu.menuId,
     label: menu.label,
     labelAr: menu.labelAr,
     parentLabel: menu.parentLabel,
+    branchId: menu.branchId,
+    branchName: menu.branchName,
+    branchNameAr: menu.branchNameAr,
     accessedAtUtc: new Date().toISOString(),
     visitCount: (existing?.visitCount ?? 0) + 1,
   };
 
-  const remaining = current.items.filter((i) => i.menuId !== menu.menuId);
+  const remaining = current.items.filter((i) => recentEntryKey(i) !== targetKey);
   const nextItems = [updatedEntry, ...remaining].slice(0, cap);
 
   const nextCache: LocalRecentMenusCache = {
@@ -258,4 +287,49 @@ export async function clearRecentMenusForUser(
   }
 
   return cleared;
+}
+
+/* ============================================================================
+   PER-USER FAVORITE MENUS API (SQL SERVER dbo.UserFavoriteMenus — CR 10.1)
+   ============================================================================ */
+export async function fetchFavoriteMenusApi(userId: string): Promise<FavoriteMenuEntry[]> {
+  const cleanId = (userId || 'ADMIN-01').trim().toUpperCase();
+  try {
+    const res = await fetch(`${FAV_API_BASE}/${encodeURIComponent(cleanId)}?_t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    const list = (await res.json()) as FavoriteMenuEntry[];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function toggleFavoriteMenuApi(
+  userId: string,
+  menu: { menuId: string; label: string; labelAr: string; parentLabel?: string }
+): Promise<FavoriteMenuEntry[]> {
+  const cleanId = (userId || 'ADMIN-01').trim().toUpperCase();
+  const res = await fetch(`${FAV_API_BASE}/${encodeURIComponent(cleanId)}/toggle`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(menu),
+  });
+  if (!res.ok) throw new Error('Unable to update Favorite Menus.');
+  return (await res.json()) as FavoriteMenuEntry[];
+}
+
+export async function removeFavoriteMenuApi(
+  userId: string,
+  menuId: string
+): Promise<FavoriteMenuEntry[]> {
+  const cleanId = (userId || 'ADMIN-01').trim().toUpperCase();
+  const res = await fetch(
+    `${FAV_API_BASE}/${encodeURIComponent(cleanId)}/${encodeURIComponent(menuId)}`,
+    { method: 'DELETE', headers: { Accept: 'application/json' } }
+  );
+  if (!res.ok) throw new Error('Unable to remove Favorite Menu.');
+  return (await res.json()) as FavoriteMenuEntry[];
 }

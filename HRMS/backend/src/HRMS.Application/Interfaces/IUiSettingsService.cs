@@ -21,4 +21,9 @@ public interface IRecentMenusService
     Task<UserRecentMenusPayloadDto> GetUserRecentMenusAsync(string userId, CancellationToken ct = default);
     Task<UserRecentMenusPayloadDto> SaveUserRecentMenusAsync(string userId, UserRecentMenusPayloadDto dto, CancellationToken ct = default);
     Task ClearUserRecentMenusAsync(string userId, CancellationToken ct = default);
+
+    // Per-User Favorite Menus in SQL Server (Client Follow-up CR 10.1)
+    Task<List<FavoriteMenuEntryDto>> GetUserFavoriteMenusAsync(string userId, CancellationToken ct = default);
+    Task<List<FavoriteMenuEntryDto>> ToggleUserFavoriteMenuAsync(string userId, ToggleFavoriteMenuRequestDto req, CancellationToken ct = default);
+    Task<List<FavoriteMenuEntryDto>> RemoveUserFavoriteMenuAsync(string userId, string menuId, CancellationToken ct = default);
 }

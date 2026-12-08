@@ -98,8 +98,8 @@ public class OtpSendResponseDto
     public int ResendCooldownSeconds { get; set; } = 30;
     public string DeliveryChannel { get; set; } = "SMS";
     /// <summary>
-    /// Populated ONLY when OTP_TESTING_DISPLAY_ENABLED = 'true' in dbo.SystemDefaultValues during UAT.
-    /// Null in Production when SMS Gateway / Server Email SMTP is active (Client CR 3.2).
+    /// Populated ONLY during UAT when OTP_TESTING_DISPLAY_ENABLED = 'true' and environment is NOT Production.
+    /// Hard-disabled (null) in Production where OTP is sent strictly via SMS to registered mobile (CR 3.1, 3.2, 12).
     /// </summary>
     public string? TestingOtpCode { get; set; }
 }
@@ -216,5 +216,10 @@ public class AssignEmployeesToBranchRequestDto
 public class AssignBranchesToEmployeeRequestDto
 {
     public List<int> BranchIds { get; set; } = new();
+    public int? DefaultBranchId { get; set; }
+}
+
+public class SetUserDefaultBranchRequestDto
+{
     public int? DefaultBranchId { get; set; }
 }

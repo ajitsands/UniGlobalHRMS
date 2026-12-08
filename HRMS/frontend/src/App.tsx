@@ -6,6 +6,7 @@ import {
   Card,
   DataColumn,
   DataTable,
+  FavoriteMenuRecord,
   NavMenuItem,
   RecentMenuRecord,
   SessionLockScreen,
@@ -50,6 +51,8 @@ import {
 import { ReleaseTimelinePage } from './pages/ReleaseTimelinePage';
 import {
   AllocatedBranchItem,
+  AuthenticatedUserResponse,
+  setUserDefaultBranchApi,
   updateUserSessionPreferencesApi,
 } from './services/authConfigApi';
 import {
@@ -60,10 +63,13 @@ import {
 } from './services/milestone1Api';
 import {
   clearRecentMenusForUser,
+  fetchFavoriteMenusApi,
   flushRecentMenusToDb,
   hydrateRecentMenusOnLogin,
   readLocalRecentCache,
   recordMenuAccessLocal,
+  removeFavoriteMenuApi,
+  toggleFavoriteMenuApi,
 } from './services/recentMenusApi';
 import { renderDynamicIcon } from './utils/menuIcons';
 
@@ -320,8 +326,9 @@ const AppContent: React.FC = () => {
     return saved && saved !== 'login-showcase' ? saved : 'dashboard';
   });
 
-  // Per-User Recent Menus State
+  // Per-User Recent Menus & Favorite Menus State
   const [recentMenus, setRecentMenus] = useState<RecentMenuRecord[]>([]);
+  const [favoriteMenus, setFavoriteMenus] = useState<FavoriteMenuRecord[]>([]);
   const [recentDirty, setRecentDirty] = useState<boolean>(false);
   const [recentLastSyncedUtc, setRecentLastSyncedUtc] = useState<string | undefined>(undefined);
   const idleFlushTimerRef = useRef<number | null>(null);
@@ -344,9 +351,12 @@ const AppContent: React.FC = () => {
     [authSession]
   );
 
-  // Sync user role, permitted theme colour & dynamic SQL Server menus on session restore
+  // Sync user role, permitted theme colour, allocated branches/default branch & dynamic SQL Server menus on session restore
   useEffect(() => {
-    if (!authSession) return;
+    if (!authSession) {
+      setFavoriteMenus([]);
+      return;
+    }
     setUserRole(authSession.role);
     const activeHex =
       authSession.canCustomizeTheme && authSession.preferredColorHex
@@ -356,6 +366,33 @@ const AppContent: React.FC = () => {
     setPrimaryColor(activeHex);
     setScrollbarColor(activeHex);
     reloadDynamicMenusFromDb(authSession);
+
+    // Hydrate saved Favorite Menus from SQL Server (CR 10.1)
+    fetchFavoriteMenusApi(authSession.userId).then((favs) => setFavoriteMenus(favs));
+
+    // Refresh allocated branches & saved Default Branch from SQL Server (CR 9.2)
+    fetch(`/api/v1/auth/users/${encodeURIComponent(authSession.userId)}?_t=${Date.now()}`, {
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((profile: AuthenticatedUserResponse | null) => {
+        if (!profile) return;
+        setAuthSession((prev) => {
+          if (!prev || prev.userId !== profile.userId) return prev;
+          const nextSession: AuthenticatedSession = {
+            ...prev,
+            defaultBranchId: profile.preferredBranchId ?? null,
+            allocatedBranches: profile.allocatedBranches || prev.allocatedBranches,
+          };
+          try {
+            sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(nextSession));
+          } catch {
+            // ignore
+          }
+          return nextSession;
+        });
+      })
+      .catch(() => {});
   }, [authSession?.userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scheduleIdleDbFlush = useCallback(
@@ -385,6 +422,9 @@ const AppContent: React.FC = () => {
           label: meta.label,
           labelAr: meta.labelAr,
           parentLabel: meta.parentLabel,
+          branchId: session.branchId,
+          branchName: session.branchName,
+          branchNameAr: session.branchNameAr || session.branchName,
         },
         recentMenusLimit
       );
@@ -617,7 +657,7 @@ const AppContent: React.FC = () => {
     updateUserSessionPreferencesApi(authSession.userId, { preferredColorHex: hex });
   };
 
-  const handleSwitchBranchConfirm = async (branch: AllocatedBranchItem, remember: boolean) => {
+  const handleSwitchBranchConfirm = async (branch: AllocatedBranchItem, remember?: boolean) => {
     if (!authSession) return;
     const updatedSession: AuthenticatedSession = {
       ...authSession,
@@ -642,8 +682,132 @@ const AppContent: React.FC = () => {
         preferredBranchId: branch.branchId,
       });
     }
+    trackMenuLocally(updatedSession, activeMenuId);
     const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
     toast.success('Active Branch Switched', `${branch.companyName} ${sep} ${branch.branchName}`);
+  };
+
+  // Client Follow-up CR 9.2: Switch active branch immediately from Header Branch Dropdown without signing out
+  const handleHeaderSelectBranch = (branchId: number) => {
+    if (!authSession || branchId === authSession.branchId) return;
+    const chosen = authSession.allocatedBranches.find((b) => b.branchId === branchId);
+    if (!chosen) return;
+    handleSwitchBranchConfirm(chosen, false);
+  };
+
+  // Client Follow-up CR 9.2: Star a branch in Header Branch Dropdown to save as Default Branch in SQL Server
+  const handleHeaderSetDefaultBranch = async (branchId: number) => {
+    if (!authSession) return;
+    const targetBranch = authSession.allocatedBranches.find((b) => b.branchId === branchId);
+    if (!targetBranch) return;
+
+    try {
+      const updatedUser = await setUserDefaultBranchApi(authSession.userId, branchId);
+      const nextSession: AuthenticatedSession = {
+        ...authSession,
+        defaultBranchId: updatedUser.preferredBranchId ?? branchId,
+        allocatedBranches: updatedUser.allocatedBranches || authSession.allocatedBranches,
+      };
+      setAuthSession(nextSession);
+      try {
+        sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(nextSession));
+      } catch {
+        // ignore
+      }
+      toast.success(
+        language === 'ar' ? 'تم حفظ الفرع الافتراضي' : 'Default Branch Saved',
+        language === 'ar'
+          ? `سيتم فتح ${targetBranch.branchNameAr || targetBranch.branchName} تلقائياً عند تسجيل الدخول القادم.`
+          : `${targetBranch.branchCode} - ${targetBranch.branchName} will open directly on your next sign-in.`
+      );
+    } catch (err) {
+      toast.danger('Unable to Set Default Branch', err instanceof Error ? err.message : '');
+    }
+  };
+
+  // Client Follow-up CR 10.1: Toggle current page in SQL Server Favorite Menus
+  const handleToggleFavoriteMenu = async (menuId: string) => {
+    if (!authSession) return;
+    const meta = findMenuMeta(menus, menuId) ?? {
+      label: menuId,
+      labelAr: menuId,
+    };
+    const wasFav = favoriteMenus.some((f) => f.menuId === menuId);
+    try {
+      const nextFavs = await toggleFavoriteMenuApi(authSession.userId, {
+        menuId,
+        label: meta.label,
+        labelAr: meta.labelAr,
+        parentLabel: meta.parentLabel,
+      });
+      setFavoriteMenus(nextFavs);
+      toast.info(
+        wasFav
+          ? language === 'ar'
+            ? 'تمت الإزالة من المفضلة'
+            : 'Removed from Favorite Menus'
+          : language === 'ar'
+          ? 'تمت الإضافة إلى المفضلة'
+          : 'Added to Favorite Menus',
+        language === 'ar' ? meta.labelAr : meta.label
+      );
+    } catch (err) {
+      toast.danger('Unable to Update Favourites', err instanceof Error ? err.message : '');
+    }
+  };
+
+  const handleRemoveFavoriteMenu = async (menuId: string) => {
+    if (!authSession) return;
+    try {
+      const nextFavs = await removeFavoriteMenuApi(authSession.userId, menuId);
+      setFavoriteMenus(nextFavs);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Client Follow-up CR 10.2: Open page from Recent entry & auto-switch branch if entry belongs to another allocated branch
+  const handleSelectRecentMenu = (rec: RecentMenuRecord) => {
+    if (!rec.menuId || rec.menuId === 'login-showcase') return;
+    setActiveMenuId(rec.menuId);
+    try {
+      localStorage.setItem(ACTIVE_MENU_KEY, rec.menuId);
+    } catch {
+      // ignore
+    }
+    if (!authSession) return;
+
+    let effectiveSession = authSession;
+    if (rec.branchId && rec.branchId !== authSession.branchId) {
+      const matchedBranch = authSession.allocatedBranches.find((b) => b.branchId === rec.branchId);
+      if (matchedBranch) {
+        effectiveSession = {
+          ...authSession,
+          branchId: matchedBranch.branchId,
+          branchCode: matchedBranch.branchCode,
+          branchName: matchedBranch.branchName,
+          branchNameAr: matchedBranch.branchNameAr || matchedBranch.branchName,
+          companyId: matchedBranch.companyId,
+          companyCode: matchedBranch.companyCode,
+          companyName: matchedBranch.companyName,
+          companyNameAr: matchedBranch.companyNameAr || matchedBranch.companyName,
+        };
+        setAuthSession(effectiveSession);
+        try {
+          sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(effectiveSession));
+        } catch {
+          // ignore
+        }
+        const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+        toast.info(
+          language === 'ar' ? 'تم التبديل إلى فرع السجل' : 'Switched to Entry Branch',
+          `${matchedBranch.companyName} ${sep} ${matchedBranch.branchName}`
+        );
+      }
+    }
+
+    trackMenuLocally(effectiveSession, rec.menuId);
+    updateUserSessionPreferencesApi(effectiveSession.userId, { lastVisitedMenuId: rec.menuId });
   };
 
   const handleForceSyncRecent = async () => {
@@ -759,9 +923,18 @@ const AppContent: React.FC = () => {
         onUserColorChange={handleUserColorChange}
         onLockScreen={() => triggerLockSession('manual')}
         onSignOut={handleSignOut}
+        allocatedBranches={authSession.allocatedBranches}
+        activeBranchId={authSession.branchId}
+        defaultBranchId={authSession.defaultBranchId ?? null}
+        onSelectBranch={handleHeaderSelectBranch}
+        onSetDefaultBranch={handleHeaderSetDefaultBranch}
+        favoriteMenus={favoriteMenus}
+        onToggleFavoriteMenu={handleToggleFavoriteMenu}
+        onRemoveFavoriteMenu={handleRemoveFavoriteMenu}
         recentMenus={recentMenus}
         recentSyncDirty={recentDirty}
         recentLastSyncedAtUtc={recentLastSyncedUtc}
+        onSelectRecentMenu={handleSelectRecentMenu}
         onClearRecentMenus={handleClearRecent}
         onForceSyncRecentMenus={handleForceSyncRecent}
       >
@@ -770,6 +943,8 @@ const AppContent: React.FC = () => {
             staffId={authSession.userId}
             displayName={authSession.displayName}
             rawRole={authSession.rawRole}
+            companyId={authSession.companyId}
+            branchId={authSession.branchId}
             companyName={activeCompanyName}
             branchName={activeBranchName}
             onNavigateModule={handleSelectMenu}

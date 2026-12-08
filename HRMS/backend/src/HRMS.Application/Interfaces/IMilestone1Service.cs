@@ -15,7 +15,14 @@ public interface IMilestone1Service
     Task ResetUserMenuLayoutAsync(string staffId, CancellationToken ct = default);
 
     // 2. Admin Customizable Dashboard KPIs & Graphs + User Drag-and-Drop Block Rearrangement
-    Task<List<DashboardBlockResolvedDto>> GetResolvedDashboardAsync(string? staffId, bool includeInactive = false, CancellationToken ct = default);
+    Task<List<DashboardBlockResolvedDto>> GetResolvedDashboardAsync(
+        string? staffId,
+        bool includeInactive = false,
+        CancellationToken ct = default,
+        int? companyId = null,
+        int? branchId = null,
+        int? businessUnitId = null,
+        string? viewerRole = null);
     Task<List<DashboardBlockResolvedDto>> SaveDashboardWidgetAsync(SaveDashboardWidgetRequestDto req, string updatedBy, CancellationToken ct = default);
     Task<List<DashboardBlockResolvedDto>> DeleteDashboardWidgetAsync(int id, string updatedBy, CancellationToken ct = default);
     Task<List<DashboardBlockResolvedDto>> SaveUserDashboardLayoutAsync(string staffId, SaveUserDashboardLayoutRequestDto req, CancellationToken ct = default);

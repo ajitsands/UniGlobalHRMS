@@ -59,6 +59,19 @@ using (var scope = app.Services.CreateScope())
                 );
                 CREATE UNIQUE INDEX IX_UserRecentMenuStates_UserId ON dbo.UserRecentMenuStates(UserId);
             END
+            IF OBJECT_ID(N'dbo.UserFavoriteMenus', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserFavoriteMenus (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    UserId NVARCHAR(100) NOT NULL,
+                    MenuId NVARCHAR(80) NOT NULL,
+                    Label NVARCHAR(150) NOT NULL CONSTRAINT DF_UserFavoriteMenus_Label DEFAULT(N''),
+                    LabelAr NVARCHAR(150) NOT NULL CONSTRAINT DF_UserFavoriteMenus_LabelAr DEFAULT(N''),
+                    ParentLabel NVARCHAR(150) NULL,
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_UserFavoriteMenus_Created DEFAULT(SYSUTCDATETIME())
+                );
+                CREATE UNIQUE INDEX IX_UserFavoriteMenus_User_Menu ON dbo.UserFavoriteMenus(UserId, MenuId);
+            END
             IF COL_LENGTH(N'dbo.AppUiSettings', N'RecentMenusLimit') IS NULL
             BEGIN
                 ALTER TABLE dbo.AppUiSettings

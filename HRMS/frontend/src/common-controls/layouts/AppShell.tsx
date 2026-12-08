@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   Settings,
   SlidersHorizontal,
+  Star,
   Sun,
   Trash2,
   Unlock,
@@ -55,8 +57,31 @@ export interface RecentMenuRecord {
   label: string;
   labelAr: string;
   parentLabel?: string;
+  branchId?: number;
+  branchName?: string;
+  branchNameAr?: string;
   accessedAtUtc: string;
   visitCount: number;
+}
+
+export interface FavoriteMenuRecord {
+  menuId: string;
+  label: string;
+  labelAr: string;
+  parentLabel?: string;
+  createdAtUtc?: string;
+}
+
+export interface HeaderBranchOption {
+  branchId: number;
+  branchCode: string;
+  branchName: string;
+  branchNameAr?: string;
+  companyId: number;
+  companyCode?: string;
+  companyName: string;
+  companyNameAr?: string;
+  isDefault?: boolean;
 }
 
 interface AppShellProps {
@@ -69,9 +94,18 @@ interface AppShellProps {
   onUserColorChange?: (hex: string) => void;
   onLockScreen?: () => void;
   onSignOut?: () => void;
+  allocatedBranches?: HeaderBranchOption[];
+  activeBranchId?: number;
+  defaultBranchId?: number | null;
+  onSelectBranch?: (branchId: number) => void;
+  onSetDefaultBranch?: (branchId: number) => void;
+  favoriteMenus?: FavoriteMenuRecord[];
+  onToggleFavoriteMenu?: (menuId: string) => void;
+  onRemoveFavoriteMenu?: (menuId: string) => void;
   recentMenus?: RecentMenuRecord[];
   recentSyncDirty?: boolean;
   recentLastSyncedAtUtc?: string;
+  onSelectRecentMenu?: (rec: RecentMenuRecord) => void;
   onClearRecentMenus?: () => void;
   onForceSyncRecentMenus?: () => void;
   children: React.ReactNode;
@@ -106,9 +140,18 @@ export const AppShell: React.FC<AppShellProps> = ({
   onUserColorChange,
   onLockScreen,
   onSignOut,
+  allocatedBranches = [],
+  activeBranchId,
+  defaultBranchId,
+  onSelectBranch,
+  onSetDefaultBranch,
+  favoriteMenus = [],
+  onToggleFavoriteMenu,
+  onRemoveFavoriteMenu,
   recentMenus = [],
   recentSyncDirty = false,
   recentLastSyncedAtUtc,
+  onSelectRecentMenu,
   onClearRecentMenus,
   onForceSyncRecentMenus,
   children,
@@ -192,6 +235,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recentDrawerOpen, setRecentDrawerOpen] = useState(false);
+  const [favoritesDrawerOpen, setFavoritesDrawerOpen] = useState(false);
+  const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [expandedIds, setExpandedIds] = useState<string[]>(['employees']);
@@ -230,6 +275,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isScrolled, setIsScrolled] = useState(false);
   const [quickDropdownOpen, setQuickDropdownOpen] = useState(false);
   const quickDropdownRef = useRef<HTMLDivElement>(null);
+  const branchDropdownRef = useRef<HTMLDivElement>(null);
 
   // Draggable Floating Dock position (persisted in localStorage)
   const DOCK_POS_KEY = 'uniglobal_hrms_dock_pos_v1';
@@ -294,6 +340,9 @@ export const AppShell: React.FC<AppShellProps> = ({
       if (quickDropdownRef.current && !quickDropdownRef.current.contains(e.target as Node)) {
         setQuickDropdownOpen(false);
       }
+      if (branchDropdownRef.current && !branchDropdownRef.current.contains(e.target as Node)) {
+        setBranchDropdownOpen(false);
+      }
     };
     document.addEventListener('mousedown', onOutsideClick);
     return () => document.removeEventListener('mousedown', onOutsideClick);
@@ -342,6 +391,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const allFlatItems = menuItems.flatMap((m) => (m.children ? [m, ...m.children] : [m]));
   const quickItems = allFlatItems.filter((m) => quickAccessIds.includes(m.id));
+  const activeNavEntry = allFlatItems.find((m) => m.id === activeMenuId);
+  const activeParentEntry = menuItems.find((p) => p.children?.some((c) => c.id === activeMenuId));
+  const isCurrentPageFavorited = favoriteMenus.some((f) => f.menuId === activeMenuId);
+  const activeBranchObj = allocatedBranches.find((b) => b.branchId === activeBranchId);
 
   const renderNavItem = (item: NavMenuItem, idx: number, showPin = true) => {
     const hasSub = Boolean(item.children && item.children.length > 0);
@@ -574,44 +627,263 @@ export const AppShell: React.FC<AppShellProps> = ({
               flexShrink: 0,
             }}
           />
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', lineHeight: 1.15 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.9px',
-                  background: isHfDark
-                    ? 'rgba(255, 255, 255, 0.18)'
-                    : 'color-mix(in srgb, var(--ug-primary) 12%, transparent)',
-                  color: isHfDark ? '#ffffff' : 'var(--ug-primary)',
-                  border: isHfDark
-                    ? '1px solid rgba(255, 255, 255, 0.28)'
-                    : '1px solid color-mix(in srgb, var(--ug-primary) 24%, transparent)',
-                }}
-              >
-                {isAr ? 'الموارد البشرية' : 'HRMS'}
-              </span>
-            </div>
-            <div
-              className="ug-header-sub"
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+            <span
+              className="ug-hide-mobile"
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: '2px 8px',
+                borderRadius: 999,
                 fontSize: '0.74rem',
-                fontWeight: 500,
-                color: hfTextColor,
-                opacity: 0.82,
-                marginTop: 3,
-                whiteSpace: 'nowrap',
+                fontWeight: 800,
+                letterSpacing: '0.9px',
+                background: isHfDark
+                  ? 'rgba(255, 255, 255, 0.18)'
+                  : 'color-mix(in srgb, var(--ug-primary) 12%, transparent)',
+                color: isHfDark ? '#ffffff' : 'var(--ug-primary)',
+                border: isHfDark
+                  ? '1px solid rgba(255, 255, 255, 0.28)'
+                  : '1px solid color-mix(in srgb, var(--ug-primary) 24%, transparent)',
               }}
             >
-              {currentUser?.companyName && currentUser?.branchName
-                ? `${currentUser.companyName} ${getDefaultText('COPYRIGHT_SEPARATOR', '·')} ${currentUser.branchName}`
-                : getDefaultText('COMPANY_NAME', 'UniGlobal Consultancy Services W.L.L.')}
-            </div>
+              {isAr ? 'الموارد البشرية' : 'HRMS'}
+            </span>
+
+            {/* Client Follow-up CR 9.2: Interactive Header Branch Dropdown with "Set as default branch" Star */}
+            {allocatedBranches.length > 0 ? (
+              <div ref={branchDropdownRef} className="ug-nav-dropdown-wrap">
+                <button
+                  type="button"
+                  onClick={() => setBranchDropdownOpen((o) => !o)}
+                  aria-expanded={branchDropdownOpen}
+                  aria-label={isAr ? 'تبديل الفرع أو تعيين الفرع الافتراضي' : 'Switch branch or set default branch'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '5px 10px',
+                    borderRadius: 8,
+                    border: isHfDark
+                      ? '1px solid rgba(255, 255, 255, 0.28)'
+                      : '1px solid var(--ug-border-strong)',
+                    background: isHfDark ? 'rgba(255, 255, 255, 0.12)' : 'var(--ug-surface-alt)',
+                    color: isHfDark ? '#ffffff' : 'var(--ug-text)',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    maxWidth: 330,
+                  }}
+                >
+                  <Building2
+                    size={14}
+                    style={{
+                      color: isHfDark ? '#ffffff' : 'var(--ug-primary)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span
+                    style={{
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {activeBranchObj
+                      ? `${activeBranchObj.branchCode} - ${
+                          isAr && activeBranchObj.branchNameAr
+                            ? activeBranchObj.branchNameAr
+                            : activeBranchObj.branchName
+                        }`
+                      : currentUser?.branchName || 'Select Branch'}
+                  </span>
+                  {activeBranchId && defaultBranchId === activeBranchId && (
+                    <Star
+                      size={13}
+                      fill="#F59E0B"
+                      color="#F59E0B"
+                      style={{ flexShrink: 0 }}
+                    />
+                  )}
+                  <ChevronDown size={13} style={{ opacity: 0.75, flexShrink: 0 }} />
+                </button>
+
+                {branchDropdownOpen && (
+                  <div
+                    className="ug-nav-dropdown-panel"
+                    style={{
+                      minWidth: 330,
+                      maxWidth: 'calc(100vw - 24px)',
+                      padding: 6,
+                      zIndex: 120,
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: '6px 10px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        color: 'var(--ug-muted)',
+                        borderBottom: '1px solid var(--ug-border)',
+                        marginBottom: 4,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <span>
+                        {isAr ? 'الفروع المخصصة لحسابك' : 'ALLOCATED BRANCHES'} ({allocatedBranches.length})
+                      </span>
+                      <span style={{ fontSize: '0.72rem', color: '#D97706' }}>
+                        ★ = {isAr ? 'الافتراضي' : 'Default'}
+                      </span>
+                    </div>
+
+                    {allocatedBranches.map((br) => {
+                      const isSelected = br.branchId === activeBranchId;
+                      const isDef = defaultBranchId === br.branchId;
+                      const bName = isAr && br.branchNameAr ? br.branchNameAr : br.branchName;
+                      const cName = isAr && br.companyNameAr ? br.companyNameAr : br.companyName;
+
+                      return (
+                        <div
+                          key={br.branchId}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            padding: '7px 9px',
+                            borderRadius: 8,
+                            background: isSelected ? 'var(--ug-primary-soft)' : 'transparent',
+                            border: isSelected
+                              ? '1px solid color-mix(in srgb, var(--ug-primary) 30%, transparent)'
+                              : '1px solid transparent',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectBranch?.(br.branchId);
+                              setBranchDropdownOpen(false);
+                            }}
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              border: 'none',
+                              background: 'transparent',
+                              textAlign: 'start',
+                              cursor: 'pointer',
+                              padding: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 9,
+                              color: 'var(--ug-text)',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 6,
+                                background: isSelected ? 'var(--ug-primary)' : 'var(--ug-surface-alt)',
+                                color: isSelected ? '#ffffff' : 'var(--ug-primary)',
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                display: 'grid',
+                                placeItems: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {br.companyCode || 'UG'}
+                            </span>
+                            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                              <span
+                                style={{
+                                  fontWeight: isSelected ? 800 : 700,
+                                  fontSize: '0.84rem',
+                                  color: isSelected ? 'var(--ug-primary)' : 'var(--ug-text)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {br.branchCode} - {bName}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '0.73rem',
+                                  color: 'var(--ug-muted)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {cName}
+                              </span>
+                            </span>
+                          </button>
+
+                          {onSetDefaultBranch && (
+                            <Tooltip
+                              content={
+                                isDef
+                                  ? isAr
+                                    ? 'الفرع الافتراضي الحالي'
+                                    : 'Current default branch'
+                                  : isAr
+                                  ? 'تعيين كفرع افتراضي'
+                                  : 'Set as default branch'
+                              }
+                              theme="dark"
+                              placement="left"
+                            >
+                              <button
+                                type="button"
+                                className="ug-icon-btn"
+                                aria-label={isAr ? 'تعيين كفرع افتراضي' : 'Set as default branch'}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSetDefaultBranch(br.branchId);
+                                }}
+                                style={{
+                                  width: 30,
+                                  height: 30,
+                                  flexShrink: 0,
+                                  color: isDef ? '#F59E0B' : 'var(--ug-muted)',
+                                }}
+                              >
+                                <Star
+                                  size={16}
+                                  fill={isDef ? '#F59E0B' : 'none'}
+                                  color={isDef ? '#F59E0B' : '#94A3B8'}
+                                />
+                              </button>
+                            </Tooltip>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                className="ug-header-sub"
+                style={{
+                  fontSize: '0.74rem',
+                  fontWeight: 500,
+                  color: hfTextColor,
+                  opacity: 0.82,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {currentUser?.companyName && currentUser?.branchName
+                  ? `${currentUser.companyName} ${getDefaultText('COPYRIGHT_SEPARATOR', '·')} ${currentUser.branchName}`
+                  : getDefaultText('COMPANY_NAME', 'UniGlobal Consultancy Services W.L.L.')}
+              </div>
+            )}
           </div>
         </div>
 
@@ -793,12 +1065,12 @@ export const AppShell: React.FC<AppShellProps> = ({
             </Button>
           </Tooltip>
 
-          {/* Per-User Recently Accessed Menus -> Opens Right-Side Sliding Canvas */}
+          {/* Per-User Recently Accessed Menus (Clock) & Favourites (Star) — PROMPT ERP Fig 10-A */}
           <Tooltip
             content={
               isAr
-                ? `آخر ${recentMenusLimit} قوائم تم فتحها مع التاريخ والوقت`
-                : `Recently Accessed Menus (Last ${recentMenusLimit} with Date & Time Stamp)`
+                ? `آخر القوائم المفتوحة مع الفرع والتاريخ`
+                : `Recent Menus (Last ${recentMenusLimit} with Branch & Timestamp)`
             }
             theme="primary"
             placement="bottom"
@@ -808,6 +1080,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               size="sm"
               icon={<History size={14} style={{ color: 'var(--ug-primary)' }} />}
               onClick={() => setRecentDrawerOpen(true)}
+              aria-label={isAr ? 'القوائم الأخيرة' : 'Recent Menus'}
             >
               <span className="ug-hide-mobile">{isAr ? 'الأخيرة' : 'Recent'}</span>
               <span
@@ -827,6 +1100,48 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 {Math.min(recentMenus.length, recentMenusLimit)}
               </span>
+            </Button>
+          </Tooltip>
+
+          {/* Client Follow-up CR 10.1: Header Favourites Icon -> Opens "Favorite Menus" Panel */}
+          <Tooltip
+            content={isAr ? 'القوائم المفضلة المحفوظة لحسابك' : 'Favorite Menus'}
+            theme="primary"
+            placement="bottom"
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={
+                <Star
+                  size={14}
+                  fill={favoriteMenus.length > 0 ? '#F59E0B' : 'none'}
+                  color={favoriteMenus.length > 0 ? '#F59E0B' : 'var(--ug-primary)'}
+                />
+              }
+              onClick={() => setFavoritesDrawerOpen(true)}
+              aria-label={isAr ? 'القوائم المفضلة' : 'Favorite Menus'}
+            >
+              <span className="ug-hide-mobile">{isAr ? 'المفضلة' : 'Favourites'}</span>
+              {favoriteMenus.length > 0 && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: 'rgba(245, 158, 11, 0.16)',
+                    color: '#B45309',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                  }}
+                >
+                  {favoriteMenus.length}
+                </span>
+              )}
             </Button>
           </Tooltip>
 
@@ -972,7 +1287,104 @@ export const AppShell: React.FC<AppShellProps> = ({
           </aside>
         )}
 
-        <main className="ug-main">{children}</main>
+        <main className="ug-main">
+          {/* Client Follow-up CR 10.1.1 & PROMPT ERP Fig 10-A: Per-Page Star Button on Every Page */}
+          {onToggleFavoriteMenu && activeNavEntry && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+                marginBottom: 14,
+                padding: '8px 14px',
+                borderRadius: 10,
+                background: 'var(--ug-surface)',
+                border: '1px solid var(--ug-border)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--ug-primary)', display: 'inline-flex' }}>
+                  {activeNavEntry.icon}
+                </span>
+                {activeParentEntry && (
+                  <>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--ug-muted)', fontWeight: 600 }}>
+                      {getLabel(activeParentEntry)}
+                    </span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--ug-muted)' }}>/</span>
+                  </>
+                )}
+                <strong style={{ fontSize: '0.92rem', color: 'var(--ug-text)' }}>
+                  {getLabel(activeNavEntry)}
+                </strong>
+                {currentUser?.branchName && (
+                  <Badge variant="primary">
+                    {currentUser.branchName}
+                  </Badge>
+                )}
+              </div>
+
+              <Tooltip
+                content={
+                  isCurrentPageFavorited
+                    ? isAr
+                      ? 'إزالة هذه الصفحة من القوائم المفضلة'
+                      : 'Remove this page from Favorite Menus'
+                    : isAr
+                    ? 'إضافة هذه الصفحة إلى القوائم المفضلة'
+                    : 'Add this page to Favorite Menus'
+                }
+                theme="dark"
+                placement="left"
+              >
+                <button
+                  type="button"
+                  onClick={() => onToggleFavoriteMenu(activeMenuId)}
+                  aria-pressed={isCurrentPageFavorited}
+                  aria-label={
+                    isCurrentPageFavorited
+                      ? 'Remove from Favorite Menus'
+                      : 'Add to Favorite Menus'
+                  }
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: isCurrentPageFavorited
+                      ? '1px solid #F59E0B'
+                      : '1px solid var(--ug-border-strong)',
+                    background: isCurrentPageFavorited ? '#F59E0B' : 'var(--ug-surface-alt)',
+                    color: isCurrentPageFavorited ? '#FFFFFF' : 'var(--ug-text)',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.16s ease',
+                  }}
+                >
+                  <Star
+                    size={15}
+                    fill={isCurrentPageFavorited ? '#FFFFFF' : 'none'}
+                    color={isCurrentPageFavorited ? '#FFFFFF' : '#F59E0B'}
+                  />
+                  <span>
+                    {isCurrentPageFavorited
+                      ? isAr
+                        ? 'في المفضلة'
+                        : 'Favorited'
+                      : isAr
+                      ? 'إضافة للمفضلة'
+                      : 'Add to Favourites'}
+                  </span>
+                </button>
+              </Tooltip>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
 
       {/* Floating / Docking Menu Mode (Draggable Anywhere on Screen) */}
@@ -1086,15 +1498,124 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       )}
 
-      {/* Right-Side Sliding Canvas: Per-User Recently Accessed Menus (SuperAdmin-Configured Limit) */}
+      {/* Client Follow-up CR 10.1: Right-Side Sliding Panel — "Favorite Menus" (PROMPT ERP Fig 10-C & 10-D) */}
+      <Drawer
+        open={favoritesDrawerOpen}
+        onClose={() => setFavoritesDrawerOpen(false)}
+        title={isAr ? 'القوائم المفضلة' : 'Favorite Menus'}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {favoriteMenus.length === 0 ? (
+            <div
+              style={{
+                padding: '28px 16px',
+                textAlign: 'center',
+                borderRadius: 10,
+                border: '1px dashed var(--ug-border-strong)',
+                color: 'var(--ug-muted)',
+                fontSize: '0.9rem',
+                lineHeight: 1.5,
+              }}
+            >
+              {isAr
+                ? 'لا توجد صفحات مفضلة بعد. اضغط على زر النجمة (★) أعلى أي صفحة لإضافتها هنا.'
+                : 'No favourite pages saved yet. Click the star button on any page to save it here.'}
+            </div>
+          ) : (
+            favoriteMenus.map((fav) => {
+              const matched = allFlatItems.find((m) => m.id === fav.menuId);
+              const isCurrent = fav.menuId === activeMenuId;
+              const titleText = matched
+                ? getLabel(matched)
+                : isAr
+                ? fav.labelAr || fav.label
+                : fav.label;
+
+              return (
+                <div
+                  key={fav.menuId}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1px solid ${isCurrent ? 'var(--ug-primary)' : 'var(--ug-border)'}`,
+                    background: isCurrent ? 'var(--ug-primary-soft)' : 'var(--ug-surface)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectMenu(fav.menuId);
+                      setFavoritesDrawerOpen(false);
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      border: 'none',
+                      background: 'transparent',
+                      textAlign: 'start',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      color: 'var(--ug-text)',
+                    }}
+                  >
+                    <Star size={16} fill="#F59E0B" color="#F59E0B" style={{ flexShrink: 0 }} />
+                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '0.92rem',
+                          color: isCurrent ? 'var(--ug-primary)' : 'var(--ug-text)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {titleText}
+                      </span>
+                      {fav.parentLabel && (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                          {fav.parentLabel}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+
+                  {onRemoveFavoriteMenu && (
+                    <Tooltip
+                      content={isAr ? 'إزالة من المفضلة' : 'Remove from favourites'}
+                      theme="dark"
+                      placement="left"
+                    >
+                      <button
+                        type="button"
+                        className="ug-icon-btn"
+                        aria-label="Remove favourite"
+                        onClick={() => onRemoveFavoriteMenu(fav.menuId)}
+                        style={{ width: 28, height: 28, flexShrink: 0 }}
+                      >
+                        <X size={14} />
+                      </button>
+                    </Tooltip>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </Drawer>
+
+      {/* Right-Side Sliding Canvas: Per-User Recently Accessed Menus (Client CR 10.2 & PROMPT ERP Fig 10-B) */}
       <Drawer
         open={recentDrawerOpen}
         onClose={() => setRecentDrawerOpen(false)}
-        title={
-          isAr
-            ? `آخر القوائم المفتوحة (حتى ${recentMenusLimit})`
-            : `Recently Accessed Menus (Last ${recentMenusLimit})`
-        }
+        title={isAr ? 'القوائم الأخيرة' : 'Recent Menus'}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* User Identity & Hybrid Sync Status Card */}
@@ -1184,7 +1705,31 @@ export const AppShell: React.FC<AppShellProps> = ({
             ]}
           />
 
-          {/* Top-10 Accessed Menu Cards */}
+          {/* Top Clear All Bar matching PROMPT ERP Figure 10-B */}
+          {recentMenus.length > 0 && onClearRecentMenus && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ug-muted)' }}>
+                {isAr ? 'اضغط لفتح الصفحة مباشرة' : 'Click any entry to open page'}
+              </span>
+              <button
+                type="button"
+                onClick={onClearRecentMenus}
+                style={{
+                  border: 'none',
+                  background: 'none',
+                  color: 'var(--ug-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  padding: '2px 4px',
+                }}
+              >
+                {isAr ? 'مسح الكل' : 'Clear all'}
+              </button>
+            </div>
+          )}
+
+          {/* Top-10 Accessed Menu Cards with Branch Context (CR 10.2) */}
           {recentMenus.length === 0 ? (
             <div
               style={{
@@ -1197,8 +1742,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               }}
             >
               {isAr
-                ? 'لا توجد قوائم مسجلة بعد. افتح أي شاشة ليظهر سجلها هنا مع التاريخ والوقت.'
-                : 'No recent menus recorded yet. Navigate to any screen to track its Date & Time stamp here.'}
+                ? 'لا توجد قوائم مسجلة بعد. افتح أي شاشة ليظهر سجلها هنا مع الفرع والتاريخ.'
+                : 'No recent menus recorded yet. Navigate to any screen to track its Branch, Date & Time here.'}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1220,14 +1765,26 @@ export const AppShell: React.FC<AppShellProps> = ({
                     ? `${Math.floor(diffSec / 3600)}h ago`
                     : `${Math.floor(diffSec / 86400)}d ago`;
 
-                const isCurrent = rec.menuId === activeMenuId;
+                const entryBranchLabel =
+                  (isAr && rec.branchNameAr ? rec.branchNameAr : rec.branchName) ||
+                  currentUser?.branchName ||
+                  '';
+                const sep = getDefaultText('COPYRIGHT_SEPARATOR', '·');
+                const menuTitle = isAr ? rec.labelAr || rec.label : rec.label;
+                const isCurrent =
+                  rec.menuId === activeMenuId &&
+                  (!rec.branchId || !activeBranchId || rec.branchId === activeBranchId);
 
                 return (
                   <button
-                    key={rec.menuId}
+                    key={`${rec.menuId}-${rec.branchId ?? index}`}
                     type="button"
                     onClick={() => {
-                      onSelectMenu(rec.menuId);
+                      if (onSelectRecentMenu) {
+                        onSelectRecentMenu(rec);
+                      } else {
+                        onSelectMenu(rec.menuId);
+                      }
                       setRecentDrawerOpen(false);
                     }}
                     style={{
@@ -1262,13 +1819,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                     </div>
 
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--ug-text)' }}>
-                          #{index + 1} · {isAr ? rec.labelAr || rec.label : rec.label}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ug-text)', lineHeight: 1.35 }}>
+                          {entryBranchLabel
+                            ? `${menuTitle} ${sep} ${entryBranchLabel}`
+                            : menuTitle}
                         </span>
                         <span
                           style={{
-                            fontSize: '0.74rem',
+                            fontSize: '0.73rem',
                             fontWeight: 700,
                             color: 'var(--ug-primary)',
                             whiteSpace: 'nowrap',
@@ -1278,11 +1837,38 @@ export const AppShell: React.FC<AppShellProps> = ({
                         </span>
                       </div>
 
-                      {rec.parentLabel && (
-                        <div style={{ fontSize: '0.778rem', color: 'var(--ug-muted)', marginTop: 1 }}>
-                          {rec.parentLabel}
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
+                        {entryBranchLabel && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                              fontSize: '0.71rem',
+                              fontWeight: 700,
+                              background:
+                                rec.branchId && activeBranchId && rec.branchId !== activeBranchId
+                                  ? 'rgba(245, 158, 11, 0.15)'
+                                  : 'var(--ug-surface-alt)',
+                              color:
+                                rec.branchId && activeBranchId && rec.branchId !== activeBranchId
+                                  ? '#B45309'
+                                  : 'var(--ug-text-secondary)',
+                              border: '1px solid var(--ug-border)',
+                            }}
+                          >
+                            <Building2 size={11} />
+                            {entryBranchLabel}
+                          </span>
+                        )}
+                        {rec.parentLabel && (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                            {rec.parentLabel}
+                          </span>
+                        )}
+                      </div>
 
                       <div
                         style={{
@@ -1291,7 +1877,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                           alignItems: 'center',
                           gap: 8,
                           marginTop: 5,
-                          fontSize: '0.778rem',
+                          fontSize: '0.76rem',
                           color: 'var(--ug-text-secondary)',
                           fontVariantNumeric: 'tabular-nums',
                         }}

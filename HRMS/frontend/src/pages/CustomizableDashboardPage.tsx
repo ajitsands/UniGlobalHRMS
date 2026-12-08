@@ -26,9 +26,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  BusinessUnitItem,
   ChartSeriesPoint,
   DashboardBlockItem,
   deleteDashboardWidgetApi,
+  fetchBusinessUnitsApi,
   fetchResolvedDashboardApi,
   resetUserDashboardLayoutApi,
   saveDashboardWidgetApi,
@@ -40,6 +42,8 @@ export interface CustomizableDashboardPageProps {
   staffId: string;
   displayName: string;
   rawRole: string;
+  companyId?: number;
+  branchId?: number;
   companyName: string;
   branchName: string;
   onNavigateModule: (menuId: string) => void;
@@ -88,16 +92,25 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
   staffId,
   displayName,
   rawRole,
+  companyId,
+  branchId,
   companyName,
   branchName,
   onNavigateModule,
 }) => {
-  const { language, formatDate } = useTheme();
+  const { language, formatDate, getDefaultText } = useTheme();
   const toast = useToast();
   const isAr = language === 'ar';
   const canManageWidgets = rawRole === 'SuperAdmin' || rawRole === 'HRManager';
+  const canViewAllScope = rawRole === 'SuperAdmin' || rawRole === 'HRManager' || rawRole === 'PayrollManager';
+  const canViewConfidentialRates =
+    rawRole === 'SuperAdmin' || rawRole === 'HRManager' || rawRole === 'PayrollManager';
+  const heroGradEnd = getDefaultText('DEFAULT_BRAND_GRADIENT_END', '#B02E8C');
 
   const [blocks, setBlocks] = useState<DashboardBlockItem[]>([]);
+  const [businessUnits, setBusinessUnits] = useState<BusinessUnitItem[]>([]);
+  const [scopeFilter, setScopeFilter] = useState<'branch' | 'company' | 'all'>('branch');
+  const [selectedBuId, setSelectedBuId] = useState<string>('');
   const [rearrangeMode, setRearrangeMode] = useState<boolean>(false);
   const [layoutDirty, setLayoutDirty] = useState<boolean>(false);
   const [savingLayout, setSavingLayout] = useState<boolean>(false);
@@ -130,9 +143,30 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
   ]);
   const [deleteTarget, setDeleteTarget] = useState<DashboardBlockItem | null>(null);
 
+  // Whenever the user switches Branch in the Header Dropdown (CR 9.2), reset scope to that active branch immediately (CR 11.1.2)
+  useEffect(() => {
+    setScopeFilter('branch');
+  }, [branchId]);
+
+  useEffect(() => {
+    fetchBusinessUnitsApi()
+      .then((list) => setBusinessUnits(list.filter((b) => b.isActive)))
+      .catch(() => {});
+  }, []);
+
   const loadDashboard = async () => {
     try {
-      const list = await fetchResolvedDashboardApi(staffId);
+      const effectiveBranchId = scopeFilter === 'branch' ? branchId ?? null : null;
+      const effectiveCompanyId =
+        scopeFilter === 'branch' || scopeFilter === 'company' ? companyId ?? null : null;
+      const effectiveBuId = selectedBuId ? Number(selectedBuId) : null;
+
+      const list = await fetchResolvedDashboardApi(staffId, {
+        companyId: effectiveCompanyId,
+        branchId: effectiveBranchId,
+        businessUnitId: effectiveBuId,
+        role: rawRole,
+      });
       setBlocks(list);
       setLayoutDirty(false);
     } catch {
@@ -142,7 +176,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
 
   useEffect(() => {
     loadDashboard();
-  }, [staffId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [staffId, rawRole, companyId, branchId, scopeFilter, selectedBuId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const moveBlockByStep = (index: number, delta: -1 | 1) => {
     const nextIdx = index + delta;
@@ -590,30 +624,101 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
             >
               {isAr ? 'سجل الموظفين' : 'Employee Master'}
             </Button>
+            {canViewConfidentialRates && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigateModule('emp-loaded-rates')}
+              >
+                {isAr ? 'تكلفة الساعة المحملة' : 'Loaded Hourly Rates'}
+              </Button>
+            )}
+            {canManageWidgets && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigateModule('emp-bulk-import')}
+                >
+                  {isAr ? 'استيراد الموظفين' : 'Bulk Spreadsheet Import'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigateModule('menu-builder')}
+                >
+                  {isAr ? 'تخصيص القوائم' : 'Dynamic Menu Builder'}
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => onNavigateModule('emp-loaded-rates')}
+              onClick={() => onNavigateModule('emp-documents')}
             >
-              {isAr ? 'تكلفة الساعة المحملة' : 'Loaded Hourly Rates'}
+              {isAr ? 'الوثائق والخدمة الذاتية' : 'Documents & ESS'}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onNavigateModule('emp-bulk-import')}
+          </div>
+
+          {/* Client Follow-up CR 11.1.2: Live SQL Company, Branch & Business Unit Filter Bar */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+              marginTop: 12,
+              paddingTop: 10,
+              borderTop: '1px solid var(--ug-border)',
+            }}
+          >
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ug-muted)' }}>
+              {isAr ? 'نطاق البيانات الحية:' : 'Live Data Scope:'}
+            </span>
+            <select
+              className="ug-input"
+              aria-label="Dashboard company and branch scope"
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as 'branch' | 'company' | 'all')}
+              style={{ width: 'auto', minWidth: 220, minHeight: 34, padding: '4px 10px', fontSize: '0.82rem' }}
             >
-              {isAr ? 'استيراد الموظفين' : 'Bulk Spreadsheet Import'}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => onNavigateModule('menu-builder')}
+              <option value="branch">
+                {isAr ? `الفرع المحدد: ${branchName}` : `Selected Branch: ${branchName}`}
+              </option>
+              <option value="company">
+                {isAr ? `الشركة المحددة: ${companyName}` : `Selected Company: ${companyName}`}
+              </option>
+              {canViewAllScope && (
+                <option value="all">
+                  {isAr ? 'جميع الشركات والفروع النشطة' : 'All Active Companies & Branches'}
+                </option>
+              )}
+            </select>
+
+            <select
+              className="ug-input"
+              aria-label="Filter dashboard by Business Unit"
+              value={selectedBuId}
+              onChange={(e) => setSelectedBuId(e.target.value)}
+              style={{ width: 'auto', minWidth: 210, minHeight: 34, padding: '4px 10px', fontSize: '0.82rem' }}
             >
-              {isAr ? 'تخصيص القوائم' : 'Dynamic Menu Builder'}
-            </Button>
+              <option value="">
+                {isAr ? 'كل وحدات الأعمال (مراكز الربحية)' : 'All Business Units (Profit Centres)'}
+              </option>
+              {businessUnits.map((bu) => (
+                <option key={bu.id} value={String(bu.id)}>
+                  {bu.unitCode} — {isAr && bu.unitNameAr ? bu.unitNameAr : bu.unitName}
+                </option>
+              ))}
+            </select>
+
+            <Badge variant="success">
+              {isAr ? 'بيانات SQL Server حية 100%' : '100% Live SQL Server Data'}
+            </Badge>
           </div>
         </div>
 
@@ -718,7 +823,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
                 justifyContent: 'space-between',
                 gap: 12,
                 background: isHero
-                  ? 'linear-gradient(135deg, var(--ug-primary) 0%, #C84AA5 100%)'
+                  ? `linear-gradient(135deg, var(--ug-primary) 0%, ${heroGradEnd} 100%)`
                   : 'var(--ug-surface)',
                 color: isHero ? '#ffffff' : 'var(--ug-text)',
                 borderTop: borderAccent ? `3px solid ${borderAccent}` : undefined,

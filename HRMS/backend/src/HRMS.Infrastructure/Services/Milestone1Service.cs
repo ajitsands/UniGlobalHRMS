@@ -1198,7 +1198,11 @@ public class Milestone1Service : IMilestone1Service
     public async Task<List<DashboardBlockResolvedDto>> GetResolvedDashboardAsync(
         string? staffId,
         bool includeInactive = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int? companyId = null,
+        int? branchId = null,
+        int? businessUnitId = null,
+        string? viewerRole = null)
     {
         var widgets = await _db.DashboardWidgets
             .AsNoTracking()
@@ -1210,14 +1214,85 @@ public class Milestone1Service : IMilestone1Service
         // Sync any newly added/updated AppUsers into EmployeeMaster automatically
         await SyncAppUsersIntoEmployeeMasterAsync(ct);
 
-        // Load live Milestone 1 datasets once in memory for ultra-fast < 20ms aggregation
-        var employees = await _db.Employees.AsNoTracking().Where(e => e.EmploymentStatus != "Exited").ToListAsync(ct);
-        var companies = await _db.Companies.AsNoTracking().ToListAsync(ct);
+        // Resolve effective role & RBAC confidentiality permissions (Follow-up CR 11.1.4)
+        var effectiveRole = viewerRole?.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveRole) && !string.IsNullOrWhiteSpace(staffId))
+        {
+            effectiveRole = await _db.AppUsers
+                .AsNoTracking()
+                .Where(u => u.StaffId == staffId.Trim())
+                .Select(u => u.Role)
+                .FirstOrDefaultAsync(ct);
+        }
+        effectiveRole = string.IsNullOrWhiteSpace(effectiveRole) ? "SuperAdmin" : effectiveRole;
+
+        var rbacPerm = await _db.RbacRolePermissions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.RoleName == effectiveRole && r.ModuleKey == "EmployeeMaster", ct);
+
+        bool canSeeSalary = rbacPerm?.CanViewConfidentialSalary
+            ?? (string.Equals(effectiveRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(effectiveRole, "HRManager", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(effectiveRole, "PayrollManager", StringComparison.OrdinalIgnoreCase));
+
+        bool isStandardEmployee = string.Equals(effectiveRole, "Employee", StringComparison.OrdinalIgnoreCase);
+
+        if (!includeInactive)
+        {
+            var salaryWidgetSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "KPI_MONTHLY_PAYROLL_BHD",
+                "KPI_AVG_LOADED_HOURLY_BHD",
+                "CHART_LOADED_COST_BY_BU"
+            };
+
+            widgets = widgets.Where(w =>
+            {
+                if (!canSeeSalary && salaryWidgetSources.Contains(w.DataSourceKey))
+                    return false;
+                if (isStandardEmployee && string.Equals(w.DataSourceKey, "CHART_HEADCOUNT_BY_CR", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                return true;
+            }).ToList();
+        }
+
+        // Load live Milestone 1 datasets and dynamically filter by selected Company, Branch & Business Unit (Follow-up CR 11.1.1 & 11.1.2)
+        var employeesQuery = _db.Employees.AsNoTracking().Where(e => e.EmploymentStatus != "Exited");
+        if (branchId.HasValue && branchId.Value > 0)
+        {
+            employeesQuery = employeesQuery.Where(e => e.BranchId == branchId.Value);
+        }
+        else if (companyId.HasValue && companyId.Value > 0)
+        {
+            employeesQuery = employeesQuery.Where(e => e.CompanyId == companyId.Value);
+        }
+
+        if (businessUnitId.HasValue && businessUnitId.Value > 0)
+        {
+            employeesQuery = employeesQuery.Where(e => e.BusinessUnitId == businessUnitId.Value);
+        }
+
+        var employees = await employeesQuery.ToListAsync(ct);
+        var filteredEmpIds = employees.Select(e => e.Id).ToHashSet();
+
+        var companies = await _db.Companies.AsNoTracking().Where(c => c.IsActive).ToListAsync(ct);
         var branches = await _db.Branches.AsNoTracking().Where(b => b.IsActive).ToListAsync(ct);
-        var bus = await _db.BusinessUnits.AsNoTracking().ToListAsync(ct);
+        if (companyId.HasValue && companyId.Value > 0 && (!branchId.HasValue || branchId.Value <= 0))
+        {
+            branches = branches.Where(b => b.CompanyId == companyId.Value).ToList();
+        }
+
+        var bus = await _db.BusinessUnits.AsNoTracking().Where(b => b.IsActive).ToListAsync(ct);
         var depts = await _db.Departments.AsNoTracking().ToListAsync(ct);
-        var docs = await _db.EmployeeDocuments.AsNoTracking().Where(d => d.IsCurrentVersion).ToListAsync(ct);
-        var pendingReqs = await _db.EmployeeProfileChangeRequests.AsNoTracking().CountAsync(r => r.Status == "Pending", ct);
+        var allCurrentDocs = await _db.EmployeeDocuments.AsNoTracking().Where(d => d.IsCurrentVersion).ToListAsync(ct);
+        var docs = allCurrentDocs.Where(d => filteredEmpIds.Contains(d.EmployeeId)).ToList();
+
+        var allPendingReqs = await _db.EmployeeProfileChangeRequests
+            .AsNoTracking()
+            .Where(r => r.Status == "Pending")
+            .Select(r => r.EmployeeId)
+            .ToListAsync(ct);
+        var pendingReqs = allPendingReqs.Count(empId => filteredEmpIds.Contains(empId));
 
         var compMap = companies.ToDictionary(c => c.Id);
         var buMap = bus.ToDictionary(b => b.Id);

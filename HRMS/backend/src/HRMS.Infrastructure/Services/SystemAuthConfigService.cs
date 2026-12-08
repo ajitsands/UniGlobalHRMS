@@ -231,15 +231,23 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 ValueEn = "#9E007E",
                 ValueAr = "#9E007E",
                 Category = "Branding",
-                Description = "Official PROMPT ERP Maroon brand colour (CR 1.1, 2.7, 4.1)"
+                Description = "Official PROMPT ERP Maroon brand colour (CR 1.1, 2.7, 4.1, 7.4)"
+            },
+            new()
+            {
+                DefaultKey = "DEFAULT_BRAND_DARK_COLOR",
+                ValueEn = "#78005F",
+                ValueAr = "#78005F",
+                Category = "Branding",
+                Description = "Official PROMPT ERP primary button hover & pressed dark colour (CR 7.4)"
             },
             new()
             {
                 DefaultKey = "DEFAULT_BRAND_GRADIENT_END",
-                ValueEn = "#C84AA5",
-                ValueAr = "#C84AA5",
+                ValueEn = "#B02E8C",
+                ValueAr = "#B02E8C",
                 Category = "Branding",
-                Description = "Lighter gradient end colour for Sign-In left panel & mobile header (CR 1.1)"
+                Description = "WCAG AA (>= 4.5:1) gradient end colour for Sign-In left panel & mobile header (CR 1.1, 12)"
             },
             new()
             {
@@ -247,7 +255,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 ValueEn = "true",
                 ValueAr = "true",
                 Category = "Security & OTP",
-                Description = "true = Display generated OTP in UAT testing notice; false = Production mode (SMS Gateway / Email only, never sent to screen)"
+                Description = "Internal UAT flag only (locked out of UI & hard-forced false in Production; SMS-only in Production — CR 3.2, 12)"
             }
         };
 
@@ -255,6 +263,16 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         if (missingDefaults.Count > 0)
         {
             _db.SystemDefaultValues.AddRange(missingDefaults);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        // Upgrade legacy #C84AA5 (4.19:1 contrast) to #B02E8C (5.32:1 WCAG AA contrast) per Follow-up Section 12 (1.1)
+        var gradEndRow = await _db.SystemDefaultValues.FirstOrDefaultAsync(x => x.DefaultKey == "DEFAULT_BRAND_GRADIENT_END", ct);
+        if (gradEndRow is not null && string.Equals(gradEndRow.ValueEn?.Trim(), "#C84AA5", StringComparison.OrdinalIgnoreCase))
+        {
+            gradEndRow.ValueEn = "#B02E8C";
+            gradEndRow.ValueAr = "#B02E8C";
+            gradEndRow.Description = "WCAG AA (>= 4.5:1) gradient end colour for Sign-In left panel & mobile header (CR 1.1, 12)";
             await _db.SaveChangesAsync(ct);
         }
 
@@ -493,7 +511,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
     {
         using var conn = _dapper.CreateConnection();
         var rows = await conn.QueryAsync<SystemDefaultValue>(
-            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues"
+            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues WHERE DefaultKey <> 'OTP_TESTING_DISPLAY_ENABLED'"
         );
 
         var dict = new Dictionary<string, SystemDefaultValueDto>(StringComparer.OrdinalIgnoreCase);
@@ -527,8 +545,9 @@ public class SystemAuthConfigService : ISystemAuthConfigService
     public async Task<List<SystemDefaultValueDto>> GetAllDefaultValuesAsync(CancellationToken ct = default)
     {
         using var conn = _dapper.CreateConnection();
+        // Follow-up Section 12 (3.2): OTP_TESTING_DISPLAY_ENABLED must NEVER be exposed or editable from the Default Values screen
         var rows = await conn.QueryAsync<SystemDefaultValue>(
-            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues ORDER BY Category, DefaultKey"
+            "SELECT DefaultKey, ValueEn, ValueAr, Category, Description FROM dbo.SystemDefaultValues WHERE DefaultKey <> 'OTP_TESTING_DISPLAY_ENABLED' ORDER BY Category, DefaultKey"
         );
         return rows.Select(r => new SystemDefaultValueDto
         {
@@ -551,6 +570,10 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         foreach (var dto in items)
         {
             if (string.IsNullOrWhiteSpace(dto.Key)) continue;
+            // Follow-up Section 12 (3.2): Block any UI or API attempt to modify OTP_TESTING_DISPLAY_ENABLED
+            if (string.Equals(dto.Key.Trim(), "OTP_TESTING_DISPLAY_ENABLED", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             if (map.TryGetValue(dto.Key.Trim(), out var existing))
             {
                 existing.ValueEn = dto.ValueEn ?? string.Empty;
@@ -1021,22 +1044,22 @@ public class SystemAuthConfigService : ISystemAuthConfigService
 
         await _db.SaveChangesWithAuditAsync(updatedBy, ct);
 
-        // Ensure any user whose default branch was removed gets another remaining branch promoted to Default
-        if (toRemove.Any(r => r.IsDefault))
+        // Follow-up CR 9.1.6: If a user's saved default branch was removed from their allocation, clear PreferredBranchId
+        // so the Branch Selection screen is shown again on their next sign-in.
+        if (toRemove.Count > 0)
         {
-            var affectedIds = toRemove.Where(r => r.IsDefault).Select(r => r.UserId).Distinct().ToList();
-            var remaining = await _db.UserBranchAllocations
-                .Where(x => affectedIds.Contains(x.UserId))
+            var removedUserIds = toRemove.Select(r => r.UserId).Distinct().ToList();
+            var affectedUsers = await _db.AppUsers
+                .Where(u => removedUserIds.Contains(u.Id) && u.PreferredBranchId == branch.Id)
                 .ToListAsync(ct);
-
-            foreach (var grp in remaining.GroupBy(x => x.UserId))
+            if (affectedUsers.Count > 0)
             {
-                if (!grp.Any(x => x.IsDefault))
+                foreach (var au in affectedUsers)
                 {
-                    grp.First().IsDefault = true;
+                    au.PreferredBranchId = null;
                 }
+                await _db.SaveChangesAsync(ct);
             }
-            await _db.SaveChangesAsync(ct);
         }
 
         return await GetBranchesOverviewAsync(ct);
@@ -1064,9 +1087,21 @@ public class SystemAuthConfigService : ISystemAuthConfigService
 
         if (distinctBranches.Count > 0)
         {
-            var chosenDefault = defaultBranchId.HasValue && distinctBranches.Contains(defaultBranchId.Value)
-                ? defaultBranchId.Value
-                : distinctBranches[0];
+            int? chosenDefault = null;
+            if (defaultBranchId.HasValue && distinctBranches.Contains(defaultBranchId.Value))
+            {
+                chosenDefault = defaultBranchId.Value;
+                user.PreferredBranchId = chosenDefault;
+            }
+            else if (user.PreferredBranchId.HasValue && distinctBranches.Contains(user.PreferredBranchId.Value))
+            {
+                chosenDefault = user.PreferredBranchId.Value;
+            }
+            else
+            {
+                // Follow-up CR 9.1.6: Default branch was removed (or not set yet) -> show Select Branch on next sign-in
+                user.PreferredBranchId = null;
+            }
 
             foreach (var bid in distinctBranches)
             {
@@ -1074,13 +1109,8 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 {
                     UserId = user.Id,
                     BranchId = bid,
-                    IsDefault = bid == chosenDefault
+                    IsDefault = chosenDefault.HasValue && bid == chosenDefault.Value
                 });
-            }
-
-            if (user.PreferredBranchId.HasValue && !distinctBranches.Contains(user.PreferredBranchId.Value))
-            {
-                user.PreferredBranchId = chosenDefault;
             }
         }
         else
@@ -1122,6 +1152,16 @@ public class SystemAuthConfigService : ISystemAuthConfigService
     private async Task<AuthenticatedUserDto> BuildAuthenticatedUserDtoAsync(AppUser user)
     {
         var allocated = await LoadAllocatedBranchesForUserAsync(user.Id);
+        // Follow-up CR 9.1 & 9.2: Default branch is active ONLY when user has explicitly saved PreferredBranchId AND it remains allocated
+        int? validDefaultId = user.PreferredBranchId.HasValue && allocated.Any(b => b.BranchId == user.PreferredBranchId.Value)
+            ? user.PreferredBranchId.Value
+            : null;
+
+        foreach (var b in allocated)
+        {
+            b.IsDefault = validDefaultId.HasValue && b.BranchId == validDefaultId.Value;
+        }
+
         return new AuthenticatedUserDto
         {
             UserDbId = user.Id,
@@ -1133,7 +1173,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             RoleTitle = user.RoleTitle,
             CanCustomizeTheme = user.CanCustomizeTheme,
             PreferredColorHex = user.PreferredColorHex,
-            PreferredBranchId = user.PreferredBranchId,
+            PreferredBranchId = validDefaultId,
             LastVisitedMenuId = user.LastVisitedMenuId,
             AllocatedBranches = allocated
         };
@@ -1236,10 +1276,17 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             .FirstOrDefaultAsync(x => x.DefaultKey == "MOBILE_COUNTRY_CODE", ct);
         var countryCode = string.IsNullOrWhiteSpace(countryCodeRow?.ValueEn) ? "+973" : countryCodeRow!.ValueEn.Trim();
 
+        // Follow-up Section 12 (3.2): Hard-disable on-screen OTP display in Production environment regardless of DB state
+        var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+            ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+            ?? "Development";
+        var isProductionEnv = string.Equals(envName, "Production", StringComparison.OrdinalIgnoreCase);
+
         var testingFlagRow = await _db.SystemDefaultValues
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.DefaultKey == "OTP_TESTING_DISPLAY_ENABLED", ct);
-        var showTestingOtp = string.Equals(testingFlagRow?.ValueEn?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        var showTestingOtp = !isProductionEnv &&
+            string.Equals(testingFlagRow?.ValueEn?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
         var otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString("D6");
         var challengeToken = $"OTP-{Guid.NewGuid():N}";
@@ -1268,7 +1315,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             MaskedDestination = $"{countryCode} {maskedMobile}",
             ExpiresInSeconds = 300,
             ResendCooldownSeconds = 30,
-            DeliveryChannel = "SMS / Registered Email",
+            DeliveryChannel = "SMS",
             TestingOtpCode = showTestingOtp ? otpCode : null
         };
     }
@@ -1335,6 +1382,42 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         user.UpdatedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<AuthenticatedUserDto?> SetUserDefaultBranchAsync(
+        string staffId,
+        int? defaultBranchId,
+        CancellationToken ct = default)
+    {
+        var user = await FindUserByIdentifierAsync(staffId, ct);
+        if (user is null) return null;
+
+        var userAllocs = await _db.UserBranchAllocations
+            .Where(x => x.UserId == user.Id)
+            .ToListAsync(ct);
+
+        if (defaultBranchId.HasValue && defaultBranchId.Value > 0)
+        {
+            var isAllocated = userAllocs.Any(a => a.BranchId == defaultBranchId.Value);
+            if (!isAllocated)
+            {
+                throw new InvalidOperationException("Selected branch is not allocated to your user account.");
+            }
+            user.PreferredBranchId = defaultBranchId.Value;
+        }
+        else
+        {
+            user.PreferredBranchId = null;
+        }
+
+        foreach (var al in userAllocs)
+        {
+            al.IsDefault = user.PreferredBranchId.HasValue && al.BranchId == user.PreferredBranchId.Value;
+        }
+
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesWithAuditAsync(user.StaffId, ct);
+        return await BuildAuthenticatedUserDtoAsync(user);
     }
 
     public async Task<bool> ChangeUserPasswordAsync(

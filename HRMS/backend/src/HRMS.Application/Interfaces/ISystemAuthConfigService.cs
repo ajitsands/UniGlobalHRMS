@@ -28,6 +28,7 @@ public interface ISystemAuthConfigService
     Task<AuthenticatedUserDto?> VerifyOtpChallengeAsync(string challengeToken, string otpCode, CancellationToken ct = default);
 
     Task<bool> UpdateUserPreferencesAsync(string staffId, UserSessionPreferencesUpdateDto dto, CancellationToken ct = default);
+    Task<AuthenticatedUserDto?> SetUserDefaultBranchAsync(string staffId, int? defaultBranchId, CancellationToken ct = default);
     Task<bool> ChangeUserPasswordAsync(string staffId, string currentPassword, string newPassword, CancellationToken ct = default);
     Task<bool> ResetPasswordWithOtpAsync(string challengeToken, string otpCode, string newPassword, CancellationToken ct = default);
     Task<bool> ResetUserPasswordDirectAsync(string identifier, string newPassword, CancellationToken ct = default);

@@ -86,10 +86,10 @@ public class RecentMenusService : IRecentMenusService
         var normalizedUser = NormalizeUserId(string.IsNullOrWhiteSpace(userId) ? dto.UserId : userId);
         var maxItems = await GetConfiguredLimitAsync();
 
-        // Deduplicate by MenuId, sort newest first, and cap strictly to SuperAdmin's configured limit
+        // Deduplicate by (MenuId + BranchId), sort newest first, and cap strictly to SuperAdmin's configured limit (CR 10.2)
         var trimmed = (dto.Items ?? new List<RecentMenuEntryDto>())
             .Where(x => !string.IsNullOrWhiteSpace(x.MenuId))
-            .GroupBy(x => x.MenuId, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(x => $"{x.MenuId.Trim().ToLowerInvariant()}::{x.BranchId ?? 0}")
             .Select(g => g.OrderByDescending(i => i.AccessedAtUtc).First())
             .OrderByDescending(i => i.AccessedAtUtc)
             .Take(maxItems)
@@ -133,6 +133,82 @@ public class RecentMenusService : IRecentMenusService
             entity.UpdatedAtUtc = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
         }
+    }
+
+    public async Task<List<FavoriteMenuEntryDto>> GetUserFavoriteMenusAsync(string userId, CancellationToken ct = default)
+    {
+        var normalizedUser = NormalizeUserId(userId);
+        using var conn = _dapper.CreateConnection();
+        var rows = await conn.QueryAsync<UserFavoriteMenu>(@"
+            SELECT Id, UserId, MenuId, Label, LabelAr, ParentLabel, CreatedAtUtc
+            FROM dbo.UserFavoriteMenus
+            WHERE UserId = @UserId
+            ORDER BY CreatedAtUtc ASC, Id ASC
+        ", new { UserId = normalizedUser });
+
+        return rows.Select(r => new FavoriteMenuEntryDto
+        {
+            MenuId = r.MenuId,
+            Label = r.Label,
+            LabelAr = string.IsNullOrWhiteSpace(r.LabelAr) ? r.Label : r.LabelAr,
+            ParentLabel = r.ParentLabel,
+            CreatedAtUtc = r.CreatedAtUtc
+        }).ToList();
+    }
+
+    public async Task<List<FavoriteMenuEntryDto>> ToggleUserFavoriteMenuAsync(
+        string userId,
+        ToggleFavoriteMenuRequestDto req,
+        CancellationToken ct = default)
+    {
+        var normalizedUser = NormalizeUserId(userId);
+        var cleanMenuId = (req.MenuId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(cleanMenuId))
+            return await GetUserFavoriteMenusAsync(normalizedUser, ct);
+
+        var existing = await _db.UserFavoriteMenus
+            .FirstOrDefaultAsync(x => x.UserId == normalizedUser && x.MenuId == cleanMenuId, ct);
+
+        if (existing is not null)
+        {
+            _db.UserFavoriteMenus.Remove(existing);
+        }
+        else
+        {
+            var label = string.IsNullOrWhiteSpace(req.Label) ? cleanMenuId : req.Label.Trim();
+            _db.UserFavoriteMenus.Add(new UserFavoriteMenu
+            {
+                UserId = normalizedUser,
+                MenuId = cleanMenuId,
+                Label = label,
+                LabelAr = string.IsNullOrWhiteSpace(req.LabelAr) ? label : req.LabelAr.Trim(),
+                ParentLabel = string.IsNullOrWhiteSpace(req.ParentLabel) ? null : req.ParentLabel.Trim(),
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return await GetUserFavoriteMenusAsync(normalizedUser, ct);
+    }
+
+    public async Task<List<FavoriteMenuEntryDto>> RemoveUserFavoriteMenuAsync(
+        string userId,
+        string menuId,
+        CancellationToken ct = default)
+    {
+        var normalizedUser = NormalizeUserId(userId);
+        var cleanMenuId = (menuId ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(cleanMenuId))
+        {
+            var existing = await _db.UserFavoriteMenus
+                .FirstOrDefaultAsync(x => x.UserId == normalizedUser && x.MenuId == cleanMenuId, ct);
+            if (existing is not null)
+            {
+                _db.UserFavoriteMenus.Remove(existing);
+                await _db.SaveChangesAsync(ct);
+            }
+        }
+        return await GetUserFavoriteMenusAsync(normalizedUser, ct);
     }
 
     private static string NormalizeUserId(string? raw)

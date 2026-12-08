@@ -80,7 +80,7 @@ export const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
   onChange,
   onNotify,
   defaultView = 'stakeholders',
-  initialDate = '2026-11-19',
+  initialDate = formatIso(new Date()),
 }) => {
   const { formatDate, formatHour } = useTheme();
   const [view, setView] = useState<ScheduleViewMode>(defaultView);

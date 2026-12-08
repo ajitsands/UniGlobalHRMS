@@ -96,10 +96,23 @@ public class Milestone1AndPlatformController : ControllerBase
     [HttpGet("dashboard")]
     public async Task<ActionResult<List<DashboardBlockResolvedDto>>> GetDashboard(
         [FromQuery] string? staffId,
+        [FromQuery] string? role,
+        [FromQuery] int? companyId,
+        [FromQuery] int? branchId,
+        [FromQuery] int? businessUnitId,
         [FromQuery] bool includeInactive = false,
         CancellationToken ct = default)
     {
-        var blocks = await _svc.GetResolvedDashboardAsync(staffId, includeInactive, ct);
+        var effectiveRole = string.IsNullOrWhiteSpace(role) ? CurrentRole : role;
+        var blocks = await _svc.GetResolvedDashboardAsync(
+            staffId,
+            includeInactive,
+            ct,
+            companyId,
+            branchId,
+            businessUnitId,
+            effectiveRole
+        );
         return Ok(blocks);
     }
 

@@ -361,6 +361,27 @@ public class AuthAndConfigController : ControllerBase
         return Ok(new { updated = true });
     }
 
+    /// <summary>
+    /// Sets (or clears) the user's Default Branch via the Header Branch Dropdown Star (Follow-up CR 9.1 & 9.2).
+    /// </summary>
+    [HttpPut("auth/users/{staffId}/default-branch")]
+    public async Task<ActionResult<AuthenticatedUserDto>> SetDefaultBranch(
+        string staffId,
+        [FromBody] SetUserDefaultBranchRequestDto req,
+        CancellationToken ct)
+    {
+        try
+        {
+            var updated = await _svc.SetUserDefaultBranchAsync(staffId, req.DefaultBranchId, ct);
+            if (updated is null) return NotFound();
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("auth/users/{staffId}/change-password")]
     public async Task<IActionResult> ChangePassword(
         string staffId,

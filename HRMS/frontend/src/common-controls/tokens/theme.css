@@ -1555,17 +1555,54 @@ body {
 }
 
 .ug-login-scope .ug-btn-lg {
-  min-height: 52px;
-  border-radius: 12px;
+  min-height: 48px;
+  border-radius: 8px;
   font-weight: 700;
-  font-size: 1.02rem;
+  font-size: 15px;
 }
 
-/* Studio Split Desktop Grid */
+/* Client Follow-up CR 7.4: Exact PROMPT ERP Primary Button States (Normal, Hover, Pressed, Disabled, Focus) */
+.ug-login-scope .ug-btn-primary {
+  background: var(--ug-auth-brand, #9E007E);
+  background-image: none;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: none;
+  filter: none;
+  transition: background-color 250ms ease, box-shadow 250ms ease;
+}
+
+.ug-login-scope .ug-btn-primary:hover:not(:disabled),
+.ug-login-scope .ug-btn-primary:focus-visible:not(:disabled) {
+  background: var(--ug-auth-brand-dark, #78005F);
+  box-shadow: var(--ug-auth-brand-shadow, 0 8px 16px rgba(158, 0, 126, 0.24));
+  filter: none;
+  outline: 2px solid transparent;
+}
+
+.ug-login-scope .ug-btn-primary:active:not(:disabled) {
+  background: var(--ug-auth-brand-dark, #78005F);
+  box-shadow: none;
+  filter: none;
+}
+
+.ug-login-scope .ug-btn-primary:disabled {
+  background: rgba(145, 158, 171, 0.24) !important;
+  color: rgba(145, 158, 171, 0.8) !important;
+  box-shadow: none !important;
+  filter: none !important;
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+
+/* Studio Split Desktop Grid — Exact 50% / 50% Equal Split (Client Follow-up CR 7.2) */
 .ug-login-studio-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(420px, 1.05fr) minmax(380px, 0.95fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 100vh;
   min-height: 100dvh;
 }
@@ -1583,11 +1620,23 @@ body {
 
 .ug-login-studio-form-pane {
   background: var(--ug-surface);
-  padding: 32px 44px;
+  padding: 32px 32px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 20px;
+}
+
+.ug-login-copyright-line {
+  white-space: nowrap;
+  font-size: clamp(0.66rem, 0.76vw, 0.76rem);
+}
+
+@media (max-width: 900px) {
+  .ug-login-copyright-line {
+    white-space: normal;
+    font-size: 0.74rem;
+  }
 }
 
 .ug-login-hero-chips-row {
@@ -1685,7 +1734,7 @@ body {
   display: none;
 }
 
-/* Mobile Expected Design (<= 900px, optimized for 375x812 & 390x844 without scrolling) */
+/* Mobile Expected Design (<= 900px, optimized for 375x812 & 390x844 — Client Follow-up CR 8.1) */
 @media (max-width: 900px) {
   .ug-login-desktop-only {
     display: none !important;
@@ -1703,34 +1752,46 @@ body {
   }
 
   .ug-login-studio-hero {
-    padding: 14px 18px 28px;
-    gap: 10px;
+    padding: 20px 20px 38px;
+    gap: 14px;
     flex-shrink: 0;
+  }
+
+  .ug-login-hero-chips-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
   }
 
   .ug-login-hero-chips-row {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding-bottom: 4px;
+    padding-inline-end: 34px;
     margin-inline: -4px;
-    padding-inline: 4px;
+    padding-inline-start: 4px;
+    gap: 8px;
     scrollbar-width: none;
+    scroll-behavior: smooth;
   }
   .ug-login-hero-chips-row::-webkit-scrollbar {
     display: none;
   }
 
   .ug-login-hero-chip {
-    padding: 5px 12px;
-    font-size: 0.8rem;
+    min-height: 36px;
+    padding: 7px 15px;
+    font-size: 0.86rem;
+    font-weight: 700;
   }
 
   .ug-login-studio-form-pane {
     flex: 1;
-    margin-top: -16px;
+    margin-top: -18px;
     border-radius: 24px 24px 0 0;
-    padding: 20px 18px 14px;
-    gap: 12px;
+    padding: 24px 20px 20px;
+    justify-content: flex-start;
+    gap: 20px;
     position: relative;
     z-index: 2;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);

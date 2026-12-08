@@ -50,3 +50,42 @@ public class RecentMenusController : ControllerBase
         return NoContent();
     }
 }
+
+[ApiController]
+[Route("api/v1/favorite-menus")]
+public class FavoriteMenusController : ControllerBase
+{
+    private readonly IRecentMenusService _svc;
+
+    public FavoriteMenusController(IRecentMenusService svc)
+    {
+        _svc = svc;
+    }
+
+    [HttpGet("{userId}")]
+    public async Task<ActionResult<List<FavoriteMenuEntryDto>>> GetFavorites(string userId, CancellationToken ct)
+    {
+        var items = await _svc.GetUserFavoriteMenusAsync(userId, ct);
+        return Ok(items);
+    }
+
+    [HttpPost("{userId}/toggle")]
+    public async Task<ActionResult<List<FavoriteMenuEntryDto>>> ToggleFavorite(
+        string userId,
+        [FromBody] ToggleFavoriteMenuRequestDto req,
+        CancellationToken ct)
+    {
+        var items = await _svc.ToggleUserFavoriteMenuAsync(userId, req, ct);
+        return Ok(items);
+    }
+
+    [HttpDelete("{userId}/{menuId}")]
+    public async Task<ActionResult<List<FavoriteMenuEntryDto>>> RemoveFavorite(
+        string userId,
+        string menuId,
+        CancellationToken ct)
+    {
+        var items = await _svc.RemoveUserFavoriteMenuAsync(userId, menuId, ct);
+        return Ok(items);
+    }
+}
