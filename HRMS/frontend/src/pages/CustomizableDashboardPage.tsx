@@ -369,70 +369,55 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
 
     if (view === 'bar') {
       return (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            gap: 12,
-            height: 185,
-            paddingTop: 22,
-          }}
-        >
-          {data.map((d, idx) => {
-            const pct = Math.round((Number(d.value) / maxVal) * 100);
-            const barColor = d.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length];
-            return (
-              <div
-                key={`${d.label}-${idx}`}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  gap: 6,
-                }}
-              >
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ug-text)' }}>
-                  {d.value}
-                  {block.unitSuffix}
-                </span>
+        <div className="ug-dashboard-bar-scroll">
+          <div className="ug-dashboard-bar-chart">
+            {data.map((d, idx) => {
+              const pct = Math.round((Number(d.value) / maxVal) * 100);
+              const barColor = d.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length];
+              return (
                 <div
-                  style={{
-                    width: '100%',
-                    maxWidth: 46,
-                    height: `${Math.max(10, pct * 0.72)}%`,
-                    borderRadius: '8px 8px 3px 3px',
-                    background: barColor,
-                    transition: 'height 0.25s ease',
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: '0.74rem',
-                    color: 'var(--ug-muted)',
-                    textAlign: 'center',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    width: '100%',
-                  }}
-                  title={d.label}
+                  key={`${d.label}-${idx}`}
+                  className="ug-dashboard-bar-col"
                 >
-                  {d.label}
-                </span>
-              </div>
-            );
-          })}
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ug-text)', whiteSpace: 'nowrap' }}>
+                    {d.value}
+                    {block.unitSuffix}
+                  </span>
+                  <div
+                    style={{
+                      width: '100%',
+                      maxWidth: 46,
+                      height: `${Math.max(10, pct * 0.72)}%`,
+                      borderRadius: '8px 8px 3px 3px',
+                      background: barColor,
+                      transition: 'height 0.25s ease',
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '0.74rem',
+                      color: 'var(--ug-muted)',
+                      textAlign: 'center',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      width: '100%',
+                    }}
+                    title={d.label}
+                  >
+                    {d.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       );
     }
 
     if (view === 'line') {
       return (
-        <svg viewBox="0 0 440 175" style={{ width: '100%', height: 185 }}>
+        <svg viewBox="0 0 440 175" style={{ width: '100%', height: 'auto', maxHeight: 190, display: 'block' }}>
           <polyline
             fill="none"
             stroke="var(--ug-primary)"
@@ -475,7 +460,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
         return `${d.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]} ${start}% ${end}%`;
       });
       return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', padding: '6px 0' }}>
+        <div className="ug-dashboard-pie-wrap">
           <div
             style={{
               width: 128,
@@ -501,24 +486,27 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
               {Math.round(total * 100) / 100}
             </div>
           </div>
-          <div style={{ flex: 1, minWidth: 165, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="ug-dashboard-pie-legend">
             {data.map((d, idx) => (
               <div
                 key={`${d.label}-${idx}`}
-                style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', gap: 8 }}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', gap: 8, minWidth: 0 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                   <span
                     style={{
                       width: 10,
                       height: 10,
                       borderRadius: 3,
+                      flexShrink: 0,
                       background: d.color || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length],
                     }}
                   />
-                  {d.label}
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {d.label}
+                  </span>
                 </span>
-                <strong>
+                <strong style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
                   {d.value}
                   {block.unitSuffix} ({Math.round((Number(d.value) / total) * 100)}%)
                 </strong>
@@ -595,24 +583,14 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <div className="ug-dashboard-root">
       {/* Executive Welcome & Dashboard Action Toolbar */}
-      <div
-        className="ug-card"
-        style={{
-          padding: '18px 22px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 14,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div>
+      <div className="ug-card ug-dashboard-welcome">
+        <div className="ug-dashboard-welcome-main">
           <div style={{ fontSize: '0.8rem', color: 'var(--ug-muted)', fontWeight: 600 }}>
             {formatDate(new Date().toISOString().slice(0, 10))} • {companyName} • {branchName}
           </div>
-          <h2 style={{ margin: '4px 0', fontSize: '1.35rem', fontWeight: 800, color: 'var(--ug-text)' }}>
+          <h2 style={{ margin: '4px 0', fontSize: 'clamp(1.12rem, 2.5vw, 1.35rem)', fontWeight: 800, color: 'var(--ug-text)' }}>
             {isAr ? `مرحباً، ${displayName}` : `Welcome back, ${displayName}`}
           </h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
@@ -665,26 +643,15 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
           </div>
 
           {/* Client Follow-up CR 11.1.2: Live SQL Company, Branch & Business Unit Filter Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              flexWrap: 'wrap',
-              marginTop: 12,
-              paddingTop: 10,
-              borderTop: '1px solid var(--ug-border)',
-            }}
-          >
+          <div className="ug-dashboard-filter-bar">
             <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ug-muted)' }}>
               {isAr ? 'نطاق البيانات الحية:' : 'Live Data Scope:'}
             </span>
             <select
-              className="ug-input"
+              className="ug-input ug-dashboard-filter-select"
               aria-label="Dashboard company and branch scope"
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value as 'branch' | 'company' | 'all')}
-              style={{ width: 'auto', minWidth: 220, minHeight: 34, padding: '4px 10px', fontSize: '0.82rem' }}
             >
               <option value="branch">
                 {isAr ? `الفرع المحدد: ${branchName}` : `Selected Branch: ${branchName}`}
@@ -700,11 +667,10 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
             </select>
 
             <select
-              className="ug-input"
+              className="ug-input ug-dashboard-filter-select"
               aria-label="Filter dashboard by Business Unit"
               value={selectedBuId}
               onChange={(e) => setSelectedBuId(e.target.value)}
-              style={{ width: 'auto', minWidth: 210, minHeight: 34, padding: '4px 10px', fontSize: '0.82rem' }}
             >
               <option value="">
                 {isAr ? 'كل وحدات الأعمال (مراكز الربحية)' : 'All Business Units (Profit Centres)'}
@@ -722,7 +688,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="ug-dashboard-actions">
           <Button
             type="button"
             variant={rearrangeMode ? 'primary' : 'secondary'}
@@ -789,15 +755,12 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
       </div>
 
       {/* 12-Column Responsive Draggable Bento Grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
-          gap: 16,
-        }}
-      >
+      <div className="ug-dashboard-bento-grid">
         {blocks.map((block, idx) => {
           const isHero = block.themeAccent === 'brand-hero';
+          const clampedSpan = Math.min(12, Math.max(3, block.gridSpan));
+          const spanTierClass =
+            clampedSpan <= 4 ? 'is-narrow' : clampedSpan <= 6 ? 'is-medium' : 'is-wide';
           const borderAccent =
             block.themeAccent === 'emerald'
               ? '#00A76F'
@@ -814,31 +777,28 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
               onDragStart={() => setDragId(block.id)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => handleDropBlock(block.id)}
-              className="ug-card"
-              style={{
-                gridColumn: `span ${Math.min(12, Math.max(3, block.gridSpan))}`,
-                padding: '16px 18px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 12,
-                background: isHero
-                  ? `linear-gradient(135deg, var(--ug-primary) 0%, ${heroGradEnd} 100%)`
-                  : 'var(--ug-surface)',
-                color: isHero ? '#ffffff' : 'var(--ug-text)',
-                borderTop: borderAccent ? `3px solid ${borderAccent}` : undefined,
-                outline:
-                  dragId === block.id
-                    ? '2px dashed var(--ug-primary)'
-                    : rearrangeMode
-                    ? '1.5px dashed var(--ug-border-strong)'
-                    : undefined,
-                cursor: rearrangeMode ? 'grab' : 'default',
-              }}
+              className={`ug-card ug-dashboard-block ${spanTierClass}`}
+              style={
+                {
+                  '--ug-block-span': clampedSpan,
+                  background: isHero
+                    ? `linear-gradient(135deg, var(--ug-primary) 0%, ${heroGradEnd} 100%)`
+                    : 'var(--ug-surface)',
+                  color: isHero ? '#ffffff' : 'var(--ug-text)',
+                  borderTop: borderAccent ? `3px solid ${borderAccent}` : undefined,
+                  outline:
+                    dragId === block.id
+                      ? '2px dashed var(--ug-primary)'
+                      : rearrangeMode
+                      ? '1.5px dashed var(--ug-border-strong)'
+                      : undefined,
+                  cursor: rearrangeMode ? 'grab' : 'default',
+                } as React.CSSProperties
+              }
             >
               {/* Header Row */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <div className="ug-dashboard-card-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 160px' }}>
                   <span
                     title="Drag block to rearrange position"
                     style={{
@@ -958,14 +918,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
               {/* KPI Value OR Chart Visualization */}
               {block.widgetKind === 'kpi' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 4 }}>
-                  <div
-                    style={{
-                      fontSize: '1.95rem',
-                      fontWeight: 800,
-                      lineHeight: 1.08,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
+                  <div className="ug-dashboard-kpi-val">
                     {block.kpiFormattedValue}
                     {block.unitSuffix && (
                       <span style={{ fontSize: '0.88rem', fontWeight: 600, marginInlineStart: 4, opacity: 0.85 }}>
@@ -1253,15 +1206,7 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
               </div>
 
               {wCustomSeries.map((pt, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1.2fr 0.8fr 56px auto',
-                    gap: 8,
-                    alignItems: 'end',
-                  }}
-                >
+                <div key={idx} className="ug-custom-series-row">
                   <TextInput
                     label={idx === 0 ? 'Category Label' : undefined}
                     value={pt.label}

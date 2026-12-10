@@ -170,6 +170,18 @@ body {
   font-weight: 700;
   font-size: 1.259rem;
   letter-spacing: -0.2px;
+  min-width: 0;
+}
+
+.ug-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ug-header-branch-btn {
+  max-width: 330px;
 }
 
 .ug-brand-badge {
@@ -1246,15 +1258,28 @@ body {
 }
 
 /* Tablet & Mobile Breakpoints */
+@media (max-width: 1024px) {
+  .ug-header-branch-btn {
+    max-width: 220px;
+  }
+  .ug-header-actions {
+    gap: 5px;
+  }
+}
+
 @media (max-width: 900px) {
   .ug-main {
     padding: 16px 16px 72px;
   }
   .ug-header {
     padding: 0 14px;
+    gap: 8px;
   }
   .ug-quick-bar {
     padding: 6px 14px;
+  }
+  .ug-header-branch-btn {
+    max-width: 185px;
   }
 }
 
@@ -1269,6 +1294,15 @@ body {
   }
   .ug-hide-mobile {
     display: none !important;
+  }
+  .ug-brand {
+    gap: 6px;
+    flex: 1;
+  }
+  .ug-header-branch-btn {
+    max-width: 155px;
+    padding: 4px 8px !important;
+    font-size: 0.76rem !important;
   }
   .ug-main {
     padding: 12px 12px 56px;
@@ -1301,6 +1335,12 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .ug-hide-sm-header {
+    display: none !important;
+  }
+}
+
 @media (max-width: 520px) {
   .ug-header-sub {
     display: none;
@@ -1308,6 +1348,14 @@ body {
   .ug-header {
     height: 56px;
     padding: 0 10px;
+    gap: 6px;
+  }
+  .ug-header-actions {
+    gap: 4px;
+  }
+  .ug-header-branch-btn {
+    max-width: 128px;
+    gap: 4px !important;
   }
   .ug-btn {
     padding: 7px 10px;
@@ -1808,5 +1856,221 @@ body {
   .ug-login-otp-input {
     height: 48px;
     font-size: 1.2rem;
+  }
+}
+
+/* ==========================================================================
+   Responsive Customizable Bento Dashboard (Desktop, Laptop, Tablet & Mobile)
+   ========================================================================== */
+.ug-dashboard-root {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  width: 100%;
+}
+
+.ug-dashboard-welcome {
+  padding: 18px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ug-dashboard-welcome-main {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.ug-dashboard-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ug-dashboard-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ug-border);
+}
+
+.ug-dashboard-filter-select {
+  width: auto;
+  flex: 1 1 200px;
+  max-width: 310px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+}
+
+.ug-dashboard-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ug-dashboard-block {
+  grid-column: span var(--ug-block-span, 6);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ug-dashboard-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ug-dashboard-kpi-val {
+  font-size: clamp(1.5rem, 3.2vw, 1.95rem);
+  font-weight: 800;
+  line-height: 1.08;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.ug-dashboard-bar-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
+}
+
+.ug-dashboard-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 185px;
+  padding-top: 22px;
+  min-width: 100%;
+}
+
+.ug-dashboard-bar-col {
+  flex: 1 0 46px;
+  min-width: 46px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ug-dashboard-pie-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+.ug-dashboard-pie-legend {
+  flex: 1 1 170px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ug-custom-series-row {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr 56px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+/* Medium Laptop / Landscape Tablet with Vertical Sidebar (901px - 1220px) */
+@media (max-width: 1220px) {
+  .ug-dashboard-block.is-narrow {
+    grid-column: span 6;
+  }
+  .ug-dashboard-block.is-wide {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 1040px) {
+  .ug-dashboard-block.is-medium {
+    grid-column: span 12;
+  }
+}
+
+/* Tablet Portrait (581px - 900px): 2-column KPIs, Full-Width Charts */
+@media (max-width: 900px) {
+  .ug-dashboard-root {
+    gap: 14px;
+  }
+  .ug-dashboard-welcome {
+    padding: 15px 16px;
+  }
+  .ug-dashboard-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .ug-dashboard-block.is-narrow {
+    grid-column: span 1;
+  }
+  .ug-dashboard-block.is-medium,
+  .ug-dashboard-block.is-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mobile Phones (<= 640px & <= 580px, including 360px & 390x844) */
+@media (max-width: 640px) {
+  .ug-dashboard-welcome-main {
+    flex: 1 1 100%;
+  }
+  .ug-dashboard-filter-select {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+  .ug-dashboard-actions {
+    width: 100%;
+  }
+}
+
+@media (max-width: 580px) {
+  .ug-dashboard-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .ug-dashboard-block,
+  .ug-dashboard-block.is-narrow,
+  .ug-dashboard-block.is-medium,
+  .ug-dashboard-block.is-wide {
+    grid-column: 1 / -1;
+    padding: 14px 15px;
+  }
+  .ug-dashboard-welcome {
+    padding: 14px;
+    gap: 12px;
+  }
+  .ug-dashboard-pie-wrap {
+    justify-content: center;
+  }
+  .ug-dashboard-pie-legend {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .ug-custom-series-row {
+    grid-template-columns: 1fr 1fr;
   }
 }

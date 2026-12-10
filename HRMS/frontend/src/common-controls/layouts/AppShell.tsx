@@ -627,7 +627,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               flexShrink: 0,
             }}
           />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
             <span
               className="ug-hide-mobile"
               style={{
@@ -645,6 +645,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 border: isHfDark
                   ? '1px solid rgba(255, 255, 255, 0.28)'
                   : '1px solid color-mix(in srgb, var(--ug-primary) 24%, transparent)',
+                flexShrink: 0,
               }}
             >
               {isAr ? 'الموارد البشرية' : 'HRMS'}
@@ -652,9 +653,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             {/* Client Follow-up CR 9.2: Interactive Header Branch Dropdown with "Set as default branch" Star */}
             {allocatedBranches.length > 0 ? (
-              <div ref={branchDropdownRef} className="ug-nav-dropdown-wrap">
+              <div ref={branchDropdownRef} className="ug-nav-dropdown-wrap" style={{ minWidth: 0 }}>
                 <button
                   type="button"
+                  className="ug-header-branch-btn"
                   onClick={() => setBranchDropdownOpen((o) => !o)}
                   aria-expanded={branchDropdownOpen}
                   aria-label={isAr ? 'تبديل الفرع أو تعيين الفرع الافتراضي' : 'Switch branch or set default branch'}
@@ -672,7 +674,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                     fontSize: '0.8rem',
                     fontWeight: 700,
                     cursor: 'pointer',
-                    maxWidth: 330,
                   }}
                 >
                   <Building2
@@ -712,7 +713,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <div
                     className="ug-nav-dropdown-panel"
                     style={{
-                      minWidth: 330,
+                      minWidth: 'min(330px, calc(100vw - 24px))',
                       maxWidth: 'calc(100vw - 24px)',
                       padding: 6,
                       zIndex: 120,
@@ -887,10 +888,10 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="ug-header-actions">
           {/* Compact Quick Access Menu near Help when page is scrolled */}
           {isScrolled && (
-            <div ref={quickDropdownRef} className="ug-nav-dropdown-wrap">
+            <div ref={quickDropdownRef} className="ug-nav-dropdown-wrap ug-hide-mobile">
               <Tooltip
                 content={isAr ? 'القوائم المثبتة للوصول السريع' : 'Pinned Quick Access Menus'}
                 theme="primary"
@@ -1003,67 +1004,75 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           {/* Quick Light / Dark Mode Toggle */}
-          <Tooltip
-            content={isDarkTheme ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={isDarkTheme ? <Sun size={14} style={{ color: '#f59e0b' }} /> : <Moon size={14} />}
-              onClick={toggleDarkMode}
-              aria-label="Toggle Light or Dark Theme"
-            />
-          </Tooltip>
-
-          <Tooltip
-            content={isAr ? 'مساعدة التنقل ومساحة العمل' : 'Navigation & Workspace Quick Help'}
-            theme="primary"
-            placement="bottom"
-          >
-            <HelpPopup
-              title="Navigation & Workspace Help"
-              summary="Customize your workspace layout, theme colors, language (EN/AR), and Quick Access shortcuts."
-              steps={[
-                'Click the Pin icon next to any menu item to add it to your Easy Access bar.',
-                'Open Appearance & Layout Studio to switch between Vertical, Horizontal, Docking, or Minimal menus.',
-                'Admins can drag and drop menu items in Vertical mode and lock the menu flow.',
-              ]}
-              manualSection="Section 1.2 — Workspace & Menu Customization"
-              onOpenManual={() => onSelectMenu('manual')}
-            />
-          </Tooltip>
-
-          <Tooltip
-            content={isAr ? 'Switch to English (LTR)' : 'التبديل إلى اللغة العربية (RTL)'}
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Globe size={14} />}
-              onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+          <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
+            <Tooltip
+              content={isDarkTheme ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+              theme="primary"
+              placement="bottom"
             >
-              <span className="ug-hide-mobile">{isAr ? 'English' : 'العربية'}</span>
-            </Button>
-          </Tooltip>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={isDarkTheme ? <Sun size={14} style={{ color: '#f59e0b' }} /> : <Moon size={14} />}
+                onClick={toggleDarkMode}
+                aria-label="Toggle Light or Dark Theme"
+              />
+            </Tooltip>
+          </span>
 
-          <Tooltip
-            content={isAr ? 'دليل استخدام النظام خطوة بخطوة' : 'Open Step-by-Step User Manual'}
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<BookOpen size={14} />}
-              onClick={() => onSelectMenu('manual')}
+          <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
+            <Tooltip
+              content={isAr ? 'مساعدة التنقل ومساحة العمل' : 'Navigation & Workspace Quick Help'}
+              theme="primary"
+              placement="bottom"
             >
-              <span className="ug-hide-mobile">{isAr ? 'دليل المستخدم' : 'Manual'}</span>
-            </Button>
-          </Tooltip>
+              <HelpPopup
+                title="Navigation & Workspace Help"
+                summary="Customize your workspace layout, theme colors, language (EN/AR), and Quick Access shortcuts."
+                steps={[
+                  'Click the Pin icon next to any menu item to add it to your Easy Access bar.',
+                  'Open Appearance & Layout Studio to switch between Vertical, Horizontal, Docking, or Minimal menus.',
+                  'Admins can drag and drop menu items in Vertical mode and lock the menu flow.',
+                ]}
+                manualSection="Section 1.2 — Workspace & Menu Customization"
+                onOpenManual={() => onSelectMenu('manual')}
+              />
+            </Tooltip>
+          </span>
+
+          <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
+            <Tooltip
+              content={isAr ? 'Switch to English (LTR)' : 'التبديل إلى اللغة العربية (RTL)'}
+              theme="primary"
+              placement="bottom"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Globe size={14} />}
+                onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+              >
+                <span className="ug-hide-mobile">{isAr ? 'English' : 'العربية'}</span>
+              </Button>
+            </Tooltip>
+          </span>
+
+          <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
+            <Tooltip
+              content={isAr ? 'دليل استخدام النظام خطوة بخطوة' : 'Open Step-by-Step User Manual'}
+              theme="primary"
+              placement="bottom"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<BookOpen size={14} />}
+                onClick={() => onSelectMenu('manual')}
+              >
+                <span className="ug-hide-mobile">{isAr ? 'دليل المستخدم' : 'Manual'}</span>
+              </Button>
+            </Tooltip>
+          </span>
 
           {/* Per-User Recently Accessed Menus (Clock) & Favourites (Star) — PROMPT ERP Fig 10-A */}
           <Tooltip
@@ -1146,42 +1155,46 @@ export const AppShell: React.FC<AppShellProps> = ({
           </Tooltip>
 
           {/* Global Application Settings Icon -> Navigates to Application Settings Page */}
-          <Tooltip
-            content={
-              isAr
-                ? `إعدادات النظام (${currencyCode} • ${dateFormat} • ${timeZone})`
-                : `Application Settings (${currencyCode} • ${dateFormat} • ${timeZone})`
-            }
-            theme="primary"
-            placement="bottom"
-          >
-            <Button
-              variant={activeMenuId === 'app-settings' ? 'primary' : 'secondary'}
-              size="sm"
-              icon={<Settings size={15} />}
-              onClick={() => onSelectMenu('app-settings')}
-              aria-label="Open Application Settings"
-            >
-              <span className="ug-hide-mobile">{isAr ? 'الإعدادات' : 'Settings'}</span>
-            </Button>
-          </Tooltip>
-
-          {/* Client CR 5.2: Colour/Theme option shown inside dashboard ONLY for permitted users */}
-          {canCustomizeTheme && (
+          <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
             <Tooltip
-              content={isAr ? 'تخصيص المظهر والألوان والقوائم' : 'Customize Theme, Colors & Menu Layout'}
+              content={
+                isAr
+                  ? `إعدادات النظام (${currencyCode} • ${dateFormat} • ${timeZone})`
+                  : `Application Settings (${currencyCode} • ${dateFormat} • ${timeZone})`
+              }
               theme="primary"
               placement="bottom"
             >
               <Button
-                variant="primary"
+                variant={activeMenuId === 'app-settings' ? 'primary' : 'secondary'}
                 size="sm"
-                icon={<SlidersHorizontal size={14} />}
-                onClick={() => setSettingsOpen(true)}
+                icon={<Settings size={15} />}
+                onClick={() => onSelectMenu('app-settings')}
+                aria-label="Open Application Settings"
               >
-                <span className="ug-hide-mobile">{isAr ? 'التخصيص' : 'Customize'}</span>
+                <span className="ug-hide-mobile">{isAr ? 'الإعدادات' : 'Settings'}</span>
               </Button>
             </Tooltip>
+          </span>
+
+          {/* Client CR 5.2: Colour/Theme option shown inside dashboard ONLY for permitted users */}
+          {canCustomizeTheme && (
+            <span className="ug-hide-sm-header" style={{ display: 'inline-flex' }}>
+              <Tooltip
+                content={isAr ? 'تخصيص المظهر والألوان والقوائم' : 'Customize Theme, Colors & Menu Layout'}
+                theme="primary"
+                placement="bottom"
+              >
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<SlidersHorizontal size={14} />}
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  <span className="ug-hide-mobile">{isAr ? 'التخصيص' : 'Customize'}</span>
+                </Button>
+              </Tooltip>
+            </span>
           )}
 
           {onSignOut && currentUser ? (
@@ -1449,6 +1462,70 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 <X size={18} />
               </button>
+            </div>
+            {/* Mobile Quick Utility Actions (Language, Theme, Manual, Settings, Customize) */}
+            <div
+              style={{
+                padding: '10px 12px',
+                borderBottom: isMenuColored
+                  ? '1px solid rgba(255,255,255,0.18)'
+                  : '1px solid var(--ug-border)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 6,
+              }}
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={isDarkTheme ? <Sun size={13} style={{ color: '#f59e0b' }} /> : <Moon size={13} />}
+                onClick={toggleDarkMode}
+              >
+                {isDarkTheme ? 'Light' : 'Dark'}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Globe size={13} />}
+                onClick={() => setLanguage(isAr ? 'en' : 'ar')}
+              >
+                {isAr ? 'English' : 'العربية'}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<BookOpen size={13} />}
+                onClick={() => {
+                  onSelectMenu('manual');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                {isAr ? 'الدليل' : 'Manual'}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Settings size={13} />}
+                onClick={() => {
+                  onSelectMenu('app-settings');
+                  setMobileMenuOpen(false);
+                }}
+              >
+                {isAr ? 'الإعدادات' : 'Settings'}
+              </Button>
+              {canCustomizeTheme && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<SlidersHorizontal size={13} />}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                >
+                  {isAr ? 'التخصيص' : 'Customize'}
+                </Button>
+              )}
             </div>
             <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {menuItems.map((item) => {

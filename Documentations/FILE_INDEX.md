@@ -3,7 +3,7 @@
 **Project:** PROMPT HRMS — UNIGLOBAL Suite  
 **Client:** UniGlobal Consultancy Services W.L.L.  
 **Prepared By:** SaNDS Lab Middle East W.L.L.  
-**Last Updated:** 20 November 2026
+**Last Updated:** 10 December 2026
 
 | Doc ID | Title | HTML | PDF | Description |
 | :--- | :--- | :--- | :--- | :--- |
@@ -15,6 +15,7 @@
 | **DOC-DEV-004** | Developer Workflow, Milestones & Defect Manual | [HRMS_Module_Developer_Workflow_and_Milestones_Guide.html](./HRMS_Module_Developer_Workflow_and_Milestones_Guide.html) | [HRMS_Module_Developer_Workflow_and_Milestones_Guide.pdf](./HRMS_Module_Developer_Workflow_and_Milestones_Guide.pdf) | Software engineering manual, 6-milestone delivery gates (22 wks), Clean Architecture directory tree, 92 requirements traceability, GitFlow, Defect SLAs (P1–P4), 6-stage bug lifecycle & customer complaint workflows (strictly non-commercial, zero pricing) |
 | **DOC-SLA-005** | HRMS Service Level Agreement & Milestones | [HRMS_Module_Service_Level_Agreement_SaNDS_Lab_UniGlobal.html](./HRMS_Module_Service_Level_Agreement_SaNDS_Lab_UniGlobal.html) | [HRMS_Module_Service_Level_Agreement_SaNDS_Lab_UniGlobal.pdf](./HRMS_Module_Service_Level_Agreement_SaNDS_Lab_UniGlobal.pdf) | Bilateral SLA establishing 6 development milestones (M1–M6), progress billing, review SLAs, 4-tier defect matrix, 60-day warranty, 99.5% uptime operational boundaries, full source code handover, and Annexure 1 |
 | **DOC-CLAR-006** | HRMS Technical Clarifications Response | [HRMS_Module_Technical_Clarifications_Response_SaNDS_Lab.html](./HRMS_Module_Technical_Clarifications_Response_SaNDS_Lab.html) | [HRMS_Module_Technical_Clarifications_Response_SaNDS_Lab.pdf](./HRMS_Module_Technical_Clarifications_Response_SaNDS_Lab.pdf) | Executive response addressing 10 client architectural inquiries: ERP merge via 100% source code & REST APIs, SQL Server 2022/2019+ DB migration, tokenized CSS theme engine, ad-hoc reports & Clean Architecture |
+| **DOC-SEC-007** | Role-Based Access Control (RBAC) Architecture & Admin Guide | [PROMPT_HRMS_RBAC_Architecture_Guide.md](./PROMPT_HRMS_RBAC_Architecture_Guide.md) | [PROMPT_HRMS_RBAC_Architecture_Guide.pdf](./PROMPT_HRMS_RBAC_Architecture_Guide.pdf) | 5-layer RBAC architecture: `dbo.AppUsers` & multi-branch isolation, dynamic SQL `AllowedRolesCsv` menu filtering, `dbo.RbacRolePermissions` 5-role matrix, server-side C# salary/IBAN/document/dashboard masking, and live admin steps |
 
 ---
 
