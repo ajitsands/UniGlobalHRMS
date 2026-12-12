@@ -752,12 +752,6 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             .Where(x => x.BranchId == branchId)
             .ToListAsync(ct);
 
-        var affectedDefaultUserIds = allocs
-            .Where(a => a.IsDefault)
-            .Select(a => a.UserId)
-            .Distinct()
-            .ToList();
-
         if (allocs.Count > 0)
         {
             _db.UserBranchAllocations.RemoveRange(allocs);
@@ -773,21 +767,6 @@ public class SystemAuthConfigService : ISystemAuthConfigService
 
         _db.Branches.Remove(branch);
         await _db.SaveChangesWithAuditAsync(updatedBy, ct);
-
-        if (affectedDefaultUserIds.Count > 0)
-        {
-            var remaining = await _db.UserBranchAllocations
-                .Where(x => affectedDefaultUserIds.Contains(x.UserId))
-                .ToListAsync(ct);
-            foreach (var grp in remaining.GroupBy(x => x.UserId))
-            {
-                if (!grp.Any(x => x.IsDefault))
-                {
-                    grp.First().IsDefault = true;
-                }
-            }
-            await _db.SaveChangesAsync(ct);
-        }
 
         return await GetBranchesOverviewAsync(ct);
     }
@@ -806,7 +785,8 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 Role,
                 RoleTitle,
                 CanCustomizeTheme,
-                IsActive
+                IsActive,
+                PreferredBranchId AS DefaultBranchId
             FROM dbo.AppUsers
             ORDER BY IsActive DESC, Id
         ")).ToList();
@@ -829,11 +809,19 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             {
                 u.AllocatedBranchIds = list.Select(x => x.BranchId).ToList();
                 u.AllocatedBranchNames = list.Select(x => x.BranchName).ToList();
-                u.DefaultBranchId = list.FirstOrDefault(x => x.IsDefault).BranchId;
-                if (u.DefaultBranchId == 0)
+                if (u.DefaultBranchId.HasValue && list.Any(x => x.BranchId == u.DefaultBranchId.Value))
                 {
-                    u.DefaultBranchId = list[0].BranchId;
+                    // Keep explicit PreferredBranchId
                 }
+                else
+                {
+                    var explicitDef = list.FirstOrDefault(x => x.IsDefault);
+                    u.DefaultBranchId = explicitDef.BranchId > 0 ? explicitDef.BranchId : null;
+                }
+            }
+            else
+            {
+                u.DefaultBranchId = null;
             }
         }
 
@@ -854,26 +842,59 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         var roleTitle = string.IsNullOrWhiteSpace(req.RoleTitle) ? role : req.RoleTitle.Trim();
 
         if (string.IsNullOrWhiteSpace(staffId))
-            throw new InvalidOperationException("Staff ID is required.");
-        if (string.IsNullOrWhiteSpace(nameEn))
-            throw new InvalidOperationException("Employee Name is required.");
-        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
-            throw new InvalidOperationException("A valid corporate Email is required.");
+            throw new InvalidOperationException("User / Staff ID (Employee Code) is required.");
 
         var editId = req.UserDbId.GetValueOrDefault(0);
         var duplicateStaff = await _db.AppUsers.AnyAsync(u => u.Id != editId && u.StaffId == staffId, ct);
         if (duplicateStaff)
-            throw new InvalidOperationException($"Staff ID '{staffId}' already exists.");
+            throw new InvalidOperationException($"Employee Code '{staffId}' is already added as an Application User.");
+
+        if (editId <= 0)
+        {
+            var empMaster = await _db.Employees
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.EmployeeCode == staffId, ct);
+            if (empMaster is null)
+            {
+                throw new InvalidOperationException(
+                    $"Employee Code '{staffId}' was not found in Employee Master. Please add the employee in Employee Master & Directory first using code '{staffId}', then add them as an Application User.");
+            }
+
+            var masterNameEn = $"{empMaster.FirstName} {empMaster.LastName}".Trim();
+            if (!string.IsNullOrWhiteSpace(masterNameEn))
+            {
+                nameEn = masterNameEn;
+            }
+            nameAr = !string.IsNullOrWhiteSpace(empMaster.FullNameAr) ? empMaster.FullNameAr.Trim() : nameEn;
+
+            if (!string.IsNullOrWhiteSpace(empMaster.Email))
+            {
+                email = empMaster.Email.Trim().ToLowerInvariant();
+            }
+            if (string.IsNullOrWhiteSpace(mobile) && !string.IsNullOrWhiteSpace(empMaster.MobileNumber))
+            {
+                mobile = empMaster.MobileNumber.Trim();
+            }
+            if ((string.IsNullOrWhiteSpace(req.RoleTitle) || req.RoleTitle == "Employee") && !string.IsNullOrWhiteSpace(empMaster.JobTitle))
+            {
+                roleTitle = empMaster.JobTitle.Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(nameEn))
+            throw new InvalidOperationException("User Name is required.");
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            throw new InvalidOperationException("A valid corporate Email is required in Employee Master.");
 
         var duplicateEmail = await _db.AppUsers.AnyAsync(u => u.Id != editId && u.Email == email, ct);
         if (duplicateEmail)
-            throw new InvalidOperationException($"Email '{email}' is already assigned to another employee.");
+            throw new InvalidOperationException($"Email '{email}' is already assigned to another Application User.");
 
         AppUser targetUser;
         if (editId > 0)
         {
             targetUser = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == editId, ct)
-                ?? throw new InvalidOperationException("Employee record was not found.");
+                ?? throw new InvalidOperationException("User account was not found.");
 
             // Prevent disabling or demoting the last active SuperAdmin
             if (targetUser.Role == "SuperAdmin" && (!req.IsActive || role != "SuperAdmin"))
@@ -949,7 +970,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         CancellationToken ct = default)
     {
         var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
-            ?? throw new InvalidOperationException("Employee was not found.");
+            ?? throw new InvalidOperationException("User account was not found.");
 
         if (!isActive && user.Role == "SuperAdmin")
         {
@@ -975,7 +996,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         CancellationToken ct = default)
     {
         var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
-            ?? throw new InvalidOperationException("Employee was not found.");
+            ?? throw new InvalidOperationException("User account was not found.");
 
         if (user.Role == "SuperAdmin")
         {
@@ -1024,20 +1045,13 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         var usersToAdd = desiredUsers.Where(uid => !currentMap.ContainsKey(uid)).ToList();
         if (usersToAdd.Count > 0)
         {
-            var existingUserAllocs = await _db.UserBranchAllocations
-                .Where(x => usersToAdd.Contains(x.UserId))
-                .Select(x => x.UserId)
-                .Distinct()
-                .ToListAsync(ct);
-            var usersAlreadyHavingAnyBranch = existingUserAllocs.ToHashSet();
-
             foreach (var uid in usersToAdd)
             {
                 _db.UserBranchAllocations.Add(new UserBranchAllocation
                 {
                     UserId = uid,
                     BranchId = branch.Id,
-                    IsDefault = !usersAlreadyHavingAnyBranch.Contains(uid)
+                    IsDefault = false
                 });
             }
         }
@@ -1073,7 +1087,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         CancellationToken ct = default)
     {
         var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == userDbId, ct)
-            ?? throw new InvalidOperationException("Employee account was not found.");
+            ?? throw new InvalidOperationException("User account was not found.");
 
         var distinctBranches = (branchIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
         var existing = await _db.UserBranchAllocations
@@ -1088,18 +1102,14 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         if (distinctBranches.Count > 0)
         {
             int? chosenDefault = null;
-            if (defaultBranchId.HasValue && distinctBranches.Contains(defaultBranchId.Value))
+            if (defaultBranchId.HasValue && defaultBranchId.Value > 0 && distinctBranches.Contains(defaultBranchId.Value))
             {
                 chosenDefault = defaultBranchId.Value;
                 user.PreferredBranchId = chosenDefault;
             }
-            else if (user.PreferredBranchId.HasValue && distinctBranches.Contains(user.PreferredBranchId.Value))
-            {
-                chosenDefault = user.PreferredBranchId.Value;
-            }
             else
             {
-                // Follow-up CR 9.1.6: Default branch was removed (or not set yet) -> show Select Branch on next sign-in
+                // Do not auto-assign a default branch when adding/editing; user or admin explicitly chooses default when needed
                 user.PreferredBranchId = null;
             }
 

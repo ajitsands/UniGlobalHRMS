@@ -33,6 +33,7 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Coins,
   Database,
@@ -42,6 +43,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -68,6 +70,15 @@ import {
   toggleBranchStatusApi,
   toggleEmployeeStatusApi,
 } from '../services/authConfigApi';
+import { EmployeeMasterItem, fetchEmployeesMasterApi } from '../services/milestone1Api';
+
+function normalizeLocalMobileForOtp(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^\+\d{1,4}\s*/, '')
+    .trim();
+}
 
 interface SamplePayrollPreviewRow {
   id: number;
@@ -85,10 +96,12 @@ const SAMPLE_PAYROLL_ROWS: SamplePayrollPreviewRow[] = [
 
 export interface ApplicationSettingsPageProps {
   onRequestLockScreen?: () => void;
+  onNavigateModule?: (menuId: string) => void;
 }
 
 export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = ({
   onRequestLockScreen,
+  onNavigateModule,
 }) => {
   const {
     language,
@@ -137,6 +150,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [branchRows, setBranchRows] = useState<BranchOverviewItem[]>([]);
   const [companies, setCompanies] = useState<CompanyOptionItem[]>([]);
   const [staffAssignments, setStaffAssignments] = useState<StaffBranchAssignmentItem[]>([]);
+  const [employeeMasterRows, setEmployeeMasterRows] = useState<EmployeeMasterItem[]>([]);
 
   // Add / Edit Branch Modal state
   const [branchModalOpen, setBranchModalOpen] = useState<boolean>(false);
@@ -180,6 +194,8 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [empIsActive, setEmpIsActive] = useState<boolean>(true);
   const [empBranchIds, setEmpBranchIds] = useState<number[]>([]);
   const [empDefaultBranchId, setEmpDefaultBranchId] = useState<number | null>(null);
+  const [empLookupAccordionOpen, setEmpLookupAccordionOpen] = useState<boolean>(false);
+  const [empLookupQuery, setEmpLookupQuery] = useState<string>('');
 
   // Delete Confirmation Modal state (for both Branch & Employee)
   const [deleteBranchTarget, setDeleteBranchTarget] = useState<BranchOverviewItem | null>(null);
@@ -188,14 +204,16 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [deletingEmp, setDeletingEmp] = useState<boolean>(false);
 
   const reloadBranchesAndStaff = async () => {
-    const [bRes, cRes, sRes] = await Promise.allSettled([
+    const [bRes, cRes, sRes, emRes] = await Promise.allSettled([
       fetchBranchesOverview(),
       fetchCompaniesList(),
       fetchStaffBranchAssignments(),
+      fetchEmployeesMasterApi('SuperAdmin'),
     ]);
     if (bRes.status === 'fulfilled') setBranchRows(bRes.value);
     if (cRes.status === 'fulfilled') setCompanies(cRes.value);
     if (sRes.status === 'fulfilled') setStaffAssignments(sRes.value);
+    if (emRes.status === 'fulfilled') setEmployeeMasterRows(emRes.value);
   };
 
   useEffect(() => {
@@ -327,12 +345,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       setAssignBranchModalOpen(false);
       const bName = branchRows.find((x) => x.branchId === bid)?.branchName ?? 'Branch';
       toast.success(
-        isAr ? 'تم تحديث تعيين الموظفين للفرع' : 'Branch Employees Updated',
-        `${selectedUserIdsForBranch.length} employee(s) assigned to ${bName}.`
+        isAr ? 'تم تحديث تعيين المستخدمين للفرع' : 'Branch Users Updated',
+        `${selectedUserIdsForBranch.length} user(s) assigned to ${bName}.`
       );
     } catch (err) {
       toast.danger(
-        isAr ? 'تعذر حفظ التعيينات' : 'Unable to Assign Employees',
+        isAr ? 'تعذر حفظ التعيينات' : 'Unable to Assign Users',
         err instanceof Error ? err.message : 'Please try again.'
       );
     } finally {
@@ -343,7 +361,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const openAssignBranchesForEmployee = (emp: StaffBranchAssignmentItem) => {
     setTargetEmployee(emp);
     setSelectedBranchIdsForEmp([...emp.allocatedBranchIds]);
-    setDefaultBranchIdForEmp(emp.defaultBranchId ?? emp.allocatedBranchIds[0] ?? null);
+    setDefaultBranchIdForEmp(emp.defaultBranchId ?? null);
     setAssignEmployeeModalOpen(true);
   };
 
@@ -354,7 +372,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       const chosenDefault =
         defaultBranchIdForEmp && selectedBranchIdsForEmp.includes(defaultBranchIdForEmp)
           ? defaultBranchIdForEmp
-          : selectedBranchIdsForEmp[0] ?? null;
+          : null;
       const updatedStaff = await assignBranchesToEmployeeApi(
         targetEmployee.userDbId,
         selectedBranchIdsForEmp,
@@ -365,12 +383,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       await reloadBranchesAndStaff();
       setAssignEmployeeModalOpen(false);
       toast.success(
-        isAr ? 'تم تحديث فروع الموظف' : 'Employee Branch Access Updated',
+        isAr ? 'تم تحديث فروع المستخدم' : 'User Branch Access Updated',
         `${targetEmployee.displayName} (${targetEmployee.staffId}) — ${selectedBranchIdsForEmp.length} branch(es) assigned.`
       );
     } catch (err) {
       toast.danger(
-        isAr ? 'تعذر حفظ فروع الموظف' : 'Unable to Update Employee Branches',
+        isAr ? 'تعذر حفظ فروع المستخدم' : 'Unable to Update User Branches',
         err instanceof Error ? err.message : 'Please try again.'
       );
     } finally {
@@ -443,10 +461,62 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     setEmpPassword('');
     setEmpCanCustomizeTheme(false);
     setEmpIsActive(true);
-    const firstActiveBranch = branchRows.find((b) => b.isActive)?.branchId;
-    setEmpBranchIds(firstActiveBranch ? [firstActiveBranch] : []);
-    setEmpDefaultBranchId(firstActiveBranch ?? null);
+    setEmpBranchIds([]);
+    setEmpDefaultBranchId(null);
+    setEmpLookupAccordionOpen(false);
+    setEmpLookupQuery('');
     setEmpModalOpen(true);
+    // Refresh Employee Master & Application Users in background so newly added Employee Master rows are immediately recognized
+    fetchEmployeesMasterApi('SuperAdmin')
+      .then((list) => setEmployeeMasterRows(list))
+      .catch(() => {});
+  };
+
+  const applyStaffIdLookup = (rawInput: string) => {
+    const upper = rawInput.toUpperCase();
+    setEmpStaffId(upper);
+    if (editingEmpId) return;
+
+    const clean = upper.trim();
+    if (!clean) {
+      setEmpNameEn('');
+      setEmpNameAr('');
+      setEmpEmail('');
+      setEmpMobile('');
+      return;
+    }
+
+    const alreadyUser = staffAssignments.some(
+      (u) => u.staffId.trim().toUpperCase() === clean
+    );
+    if (alreadyUser) {
+      setEmpNameEn('');
+      setEmpNameAr('');
+      setEmpEmail('');
+      setEmpMobile('');
+      return;
+    }
+
+    const matchedEmp = employeeMasterRows.find(
+      (e) => e.employeeCode.trim().toUpperCase() === clean
+    );
+    if (matchedEmp) {
+      const resolvedNameEn = (
+        matchedEmp.fullName || `${matchedEmp.firstName} ${matchedEmp.lastName}`
+      ).trim();
+      setEmpNameEn(resolvedNameEn);
+      setEmpNameAr((matchedEmp.fullNameAr || resolvedNameEn).trim());
+      setEmpEmail((matchedEmp.email || '').trim());
+      setEmpMobile(normalizeLocalMobileForOtp(matchedEmp.mobileNumber));
+      if (matchedEmp.jobTitle?.trim()) {
+        setEmpRoleTitle(matchedEmp.jobTitle.trim());
+      }
+    } else {
+      setEmpNameEn('');
+      setEmpNameAr('');
+      setEmpEmail('');
+      setEmpMobile('');
+    }
   };
 
   const openEditEmployeeModal = (emp: StaffBranchAssignmentItem) => {
@@ -462,17 +532,54 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     setEmpCanCustomizeTheme(Boolean(emp.canCustomizeTheme));
     setEmpIsActive(emp.isActive);
     setEmpBranchIds([...(emp.allocatedBranchIds || [])]);
-    setEmpDefaultBranchId(emp.defaultBranchId ?? emp.allocatedBranchIds?.[0] ?? null);
+    setEmpDefaultBranchId(emp.defaultBranchId ?? null);
     setEmpModalOpen(true);
   };
 
   const handleSaveEmployee = async () => {
+    const cleanCode = empStaffId.trim().toUpperCase();
+    if (!editingEmpId) {
+      if (!cleanCode) {
+        toast.warning(
+          isAr ? 'رمز الموظف مطلوب' : 'Employee Code Required',
+          isAr
+            ? 'يرجى إدخال رمز الموظف المسجل في سجل الموظفين.'
+            : 'Please enter an Employee Code from Employee Master.'
+        );
+        return;
+      }
+      const existingAppUser = staffAssignments.find(
+        (u) => u.staffId.trim().toUpperCase() === cleanCode
+      );
+      if (existingAppUser) {
+        toast.warning(
+          isAr ? 'مسجل مسبقاً كمستخدم' : 'Already Added as Application User',
+          isAr
+            ? `رمز الموظف ${cleanCode} مضاف مسبقاً كمستخدم للنظام.`
+            : `Employee Code ${cleanCode} (${existingAppUser.displayName}) is already added as an Application User.`
+        );
+        return;
+      }
+      const matchedMaster = employeeMasterRows.find(
+        (e) => e.employeeCode.trim().toUpperCase() === cleanCode
+      );
+      if (!matchedMaster) {
+        toast.warning(
+          isAr ? 'غير موجود في سجل الموظفين' : 'Not Found in Employee Master',
+          isAr
+            ? `يرجى إضافة الموظف (${cleanCode}) في سجل الموظفين أولاً ثم إضافته هنا كمستخدم.`
+            : `Employee Code ${cleanCode} is not added in Employee Master yet. Please add the employee in Employee Master first using the same Employee Code.`
+        );
+        return;
+      }
+    }
+
     if (!empStaffId.trim() || !empNameEn.trim() || !empEmail.trim()) {
       toast.warning(
-        isAr ? 'بيانات الموظف مطلوبة' : 'Employee Details Required',
+        isAr ? 'بيانات المستخدم مطلوبة' : 'User Details Required',
         isAr
-          ? 'يرجى إدخال الرقم الوظيفي والاسم والبريد الإلكتروني.'
-          : 'Please enter Staff ID, Employee Name, and Corporate Email.'
+          ? 'يرجى إدخال معرف المستخدم والاسم والبريد الإلكتروني.'
+          : 'Please enter User / Staff ID, User Name, and Corporate Email.'
       );
       return;
     }
@@ -481,7 +588,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       const chosenDef =
         empDefaultBranchId && empBranchIds.includes(empDefaultBranchId)
           ? empDefaultBranchId
-          : empBranchIds[0] ?? null;
+          : null;
 
       const updatedStaff = await saveEmployeeApi(
         {
@@ -508,17 +615,17 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       toast.success(
         editingEmpId
           ? isAr
-            ? 'تم تحديث بيانات الموظف'
-            : 'Employee Updated'
+            ? 'تم تحديث بيانات المستخدم'
+            : 'User Updated'
           : isAr
-          ? 'تمت إضافة الموظف بنجاح'
-          : 'New Employee Added',
+          ? 'تمت إضافة المستخدم بنجاح'
+          : 'New Application User Added',
         `${empNameEn.trim()} (${empStaffId.trim().toUpperCase()})`
       );
     } catch (err) {
       toast.danger(
-        isAr ? 'تعذر حفظ بيانات الموظف' : 'Unable to Save Employee',
-        err instanceof Error ? err.message : 'Please check employee details and try again.'
+        isAr ? 'تعذر حفظ بيانات المستخدم' : 'Unable to Save User',
+        err instanceof Error ? err.message : 'Please check user details and try again.'
       );
     } finally {
       setSavingEmp(false);
@@ -539,16 +646,16 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       toast.info(
         nextActive
           ? isAr
-            ? 'تم تفعيل حساب الموظف'
-            : 'Employee Enabled'
+            ? 'تم تفعيل حساب المستخدم'
+            : 'User Account Enabled'
           : isAr
-          ? 'تم تعطيل حساب الموظف'
-          : 'Employee Disabled',
+          ? 'تم تعطيل حساب المستخدم'
+          : 'User Account Disabled',
         `${emp.displayName} (${emp.staffId})`
       );
     } catch (err) {
       toast.danger(
-        isAr ? 'تعذر تغيير حالة الموظف' : 'Unable to Change Employee Status',
+        isAr ? 'تعذر تغيير حالة المستخدم' : 'Unable to Change User Status',
         err instanceof Error ? err.message : 'Please try again.'
       );
     }
@@ -567,10 +674,10 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       setDeleteEmpTarget(null);
       await reloadBranchesAndStaff();
       await refreshPublicConfig();
-      toast.success(isAr ? 'تم حذف الموظف' : 'Employee Deleted', removedLabel);
+      toast.success(isAr ? 'تم حذف المستخدم' : 'User Deleted', removedLabel);
     } catch (err) {
       toast.danger(
-        isAr ? 'تعذر حذف الموظف' : 'Unable to Delete Employee',
+        isAr ? 'تعذر حذف المستخدم' : 'Unable to Delete User',
         err instanceof Error ? err.message : 'Please try again.'
       );
     } finally {
@@ -656,6 +763,61 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
 
   const earningsSubtotalBhd = SAMPLE_PAYROLL_ROWS.slice(0, 3).reduce((s, r) => s + r.baseBhd, 0);
   const grandTotalBhd = SAMPLE_PAYROLL_ROWS.reduce((s, r) => s + r.baseBhd, 0);
+
+  const normalizedTypedCode = empStaffId.trim().toUpperCase();
+  const duplicateAppUserMatch =
+    !editingEmpId && normalizedTypedCode
+      ? staffAssignments.find((u) => u.staffId.trim().toUpperCase() === normalizedTypedCode)
+      : undefined;
+  const matchedEmployeeMaster =
+    !editingEmpId && normalizedTypedCode && !duplicateAppUserMatch
+      ? employeeMasterRows.find((e) => e.employeeCode.trim().toUpperCase() === normalizedTypedCode)
+      : undefined;
+  const eligibleMasterEmployees = employeeMasterRows.filter(
+    (e) =>
+      !staffAssignments.some(
+        (u) => u.staffId.trim().toUpperCase() === e.employeeCode.trim().toUpperCase()
+      )
+  );
+  // Live search matches when typing in User / Staff ID (before exact code match is completed)
+  const typedStaffIdSuggestions =
+    !editingEmpId &&
+    normalizedTypedCode.length >= 1 &&
+    !duplicateAppUserMatch &&
+    !matchedEmployeeMaster
+      ? eligibleMasterEmployees
+          .filter((em) => {
+            const q = normalizedTypedCode.toLowerCase();
+            const fullName = (em.fullName || `${em.firstName} ${em.lastName}`).toLowerCase();
+            return (
+              em.employeeCode.toLowerCase().includes(q) ||
+              fullName.includes(q) ||
+              (em.email || '').toLowerCase().includes(q)
+            );
+          })
+          .slice(0, 8)
+      : [];
+
+  // Search results inside the collapsed Accordion (populated ONLY when user types in Accordion search)
+  const trimmedAccordionQuery = empLookupQuery.trim().toLowerCase();
+  const accordionSearchResults =
+    trimmedAccordionQuery.length >= 1
+      ? eligibleMasterEmployees
+          .filter((em) => {
+            const fullName = (em.fullName || `${em.firstName} ${em.lastName}`).toLowerCase();
+            return (
+              em.employeeCode.toLowerCase().includes(trimmedAccordionQuery) ||
+              fullName.includes(trimmedAccordionQuery) ||
+              (em.fullNameAr || '').toLowerCase().includes(trimmedAccordionQuery) ||
+              (em.email || '').toLowerCase().includes(trimmedAccordionQuery)
+            );
+          })
+          .slice(0, 10)
+      : [];
+
+  const blockCreateNewUser =
+    !editingEmpId &&
+    (!normalizedTypedCode || Boolean(duplicateAppUserMatch) || !matchedEmployeeMaster);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -1457,8 +1619,8 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                         </strong>
                         <div style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
                           {isAr
-                            ? 'إضافة وتعديل الفروع وتعيين الموظفين للفروع المسموح لهم بالدخول إليها.'
-                            : 'Manage company branches and assign employees to their permitted operational branches.'}
+                            ? 'إضافة وتعديل الفروع وتعيين مستخدمي النظام للفروع المسموح لهم بالدخول إليها.'
+                            : 'Manage company branches and assign application users to their permitted operational branches.'}
                         </div>
                       </div>
                     </div>
@@ -1471,7 +1633,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                         icon={<Users size={14} />}
                         onClick={() => openAssignEmployeesForBranch()}
                       >
-                        {isAr ? 'تعيين الموظفين للفروع' : 'Assign Employees to Branch'}
+                        {isAr ? 'تعيين المستخدمين للفروع' : 'Assign Users to Branch'}
                       </Button>
                       <Button
                         type="button"
@@ -1529,7 +1691,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                       },
                       {
                         key: 'allocatedStaffCount',
-                        header: isAr ? 'الموظفون المعينون' : 'Assigned Employees',
+                        header: isAr ? 'المستخدمون المعينون' : 'Assigned Users',
                         sortable: true,
                         render: (r) => {
                           const names = r.allocatedStaffNames ?? [];
@@ -1559,7 +1721,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                           icon={<UserCheck size={13} />}
                           onClick={() => openAssignEmployeesForBranch(row)}
                         >
-                          {isAr ? 'الموظفون' : 'Assign Staff'}
+                          {isAr ? 'المستخدمون' : 'Assign Users'}
                         </Button>
                         <Button
                           type="button"
@@ -1592,7 +1754,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                     )}
                   />
 
-                  {/* Employees & Branch Assignments Header + Table */}
+                  {/* Application Users & Branch Assignments Header + Table */}
                   <div
                     style={{
                       display: 'flex',
@@ -1607,12 +1769,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                       <Users size={18} style={{ color: 'var(--ug-primary)' }} />
                       <div>
                         <strong style={{ fontSize: '0.96rem', color: 'var(--ug-text)' }}>
-                          {isAr ? 'الموظفون وتعيينات الفروع' : 'Employees & Branch Assignments'}
+                          {isAr ? 'مستخدمو النظام وتعيينات الفروع' : 'Application Users & Branch Assignments'}
                         </strong>
                         <div style={{ fontSize: '0.8rem', color: 'var(--ug-text-secondary)' }}>
                           {isAr
-                            ? 'إضافة وتعديل وتعطيل وحذف حسابات الموظفين وتحديد الفروع المخصصة لكل موظف.'
-                            : 'Add, edit, disable, or delete employees and manage their assigned branches.'}
+                            ? 'إضافة وتعديل وتعطيل وحذف حسابات مستخدمي النظام وتحديد الفروع المخصصة لكل مستخدم.'
+                            : 'Add, edit, disable, or delete application users and manage their assigned login branches.'}
                         </div>
                       </div>
                     </div>
@@ -1624,17 +1786,17 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                       icon={<UserPlus size={14} />}
                       onClick={openAddEmployeeModal}
                     >
-                      {isAr ? 'إضافة موظف جديد' : 'Add Employee'}
+                      {isAr ? 'إضافة مستخدم جديد' : 'Add User'}
                     </Button>
                   </div>
 
                   <DataTable
-                    title={isAr ? 'الموظفون وتعيينات الفروع' : 'Employees & Branch Assignments'}
+                    title={isAr ? 'مستخدمو النظام وتعيينات الفروع' : 'Application Users & Branch Assignments'}
                     columns={[
-                      { key: 'staffId', header: isAr ? 'الرقم الوظيفي' : 'Staff ID', sortable: true },
+                      { key: 'staffId', header: isAr ? 'معرف المستخدم' : 'User / Staff ID', sortable: true },
                       {
                         key: 'displayName',
-                        header: isAr ? 'اسم الموظف' : 'Employee Name',
+                        header: isAr ? 'اسم المستخدم' : 'User Name',
                         sortable: true,
                         render: (s) => (
                           <div style={{ opacity: s.isActive ? 1 : 0.65 }}>
@@ -1888,12 +2050,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       </Modal>
 
       {/* ====================================================================
-          MODAL 2: ASSIGN EMPLOYEES TO A SELECTED BRANCH
+          MODAL 2: ASSIGN USERS TO A SELECTED BRANCH
           ==================================================================== */}
       <Modal
         open={assignBranchModalOpen}
         onClose={() => setAssignBranchModalOpen(false)}
-        title={isAr ? 'تعيين الموظفين للفرع' : 'Assign Employees to Branch'}
+        title={isAr ? 'تعيين المستخدمين للفرع' : 'Assign Users to Branch'}
         size="lg"
         footer={
           <>
@@ -1913,7 +2075,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                   : 'Saving...'
                 : isAr
                 ? `حفظ التعيينات (${selectedUserIdsForBranch.length})`
-                : `Save Branch Staff (${selectedUserIdsForBranch.length})`}
+                : `Save Branch Users (${selectedUserIdsForBranch.length})`}
             </Button>
           </>
         }
@@ -1943,8 +2105,8 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
           >
             <div style={{ flex: 1, minWidth: 220 }}>
               <TextInput
-                label={isAr ? 'بحث عن موظف' : 'Filter Employees'}
-                placeholder={isAr ? 'ابحث بالاسم أو الرقم الوظيفي...' : 'Search by name, Staff ID, or role...'}
+                label={isAr ? 'بحث عن مستخدم' : 'Filter Users'}
+                placeholder={isAr ? 'ابحث بالاسم أو معرف المستخدم...' : 'Search by user name, User/Staff ID, or role...'}
                 value={staffFilterQuery}
                 onChange={(e) => setStaffFilterQuery(e.target.value)}
               />
@@ -2033,17 +2195,17 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       </Modal>
 
       {/* ====================================================================
-          MODAL 3: ASSIGN MULTIPLE BRANCHES & DEFAULT BRANCH FOR AN EMPLOYEE
+          MODAL 3: ASSIGN MULTIPLE BRANCHES & DEFAULT BRANCH FOR A USER
           ==================================================================== */}
       <Modal
         open={assignEmployeeModalOpen}
         onClose={() => setAssignEmployeeModalOpen(false)}
         title={
           targetEmployee
-            ? `${isAr ? 'تحديد الفروع للموظف:' : 'Assign Branches —'} ${targetEmployee.displayName} (${targetEmployee.staffId})`
+            ? `${isAr ? 'تحديد الفروع للمستخدم:' : 'Assign Branches —'} ${targetEmployee.displayName} (${targetEmployee.staffId})`
             : isAr
-            ? 'تحديد فروع الموظف'
-            : 'Assign Employee Branches'
+            ? 'تحديد فروع المستخدم'
+            : 'Assign User Branches'
         }
         size="lg"
         footer={
@@ -2063,8 +2225,8 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                   ? 'جاري الحفظ...'
                   : 'Saving...'
                 : isAr
-                ? 'حفظ فروع الموظف'
-                : 'Save Employee Branches'}
+                ? 'حفظ فروع المستخدم'
+                : 'Save User Branches'}
             </Button>
           </>
         }
@@ -2111,9 +2273,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                             ? [...prev, b.branchId]
                             : prev.filter((id) => id !== b.branchId);
                           if (!nextChecked && defaultBranchIdForEmp === b.branchId) {
-                            setDefaultBranchIdForEmp(updated[0] ?? null);
-                          } else if (nextChecked && updated.length === 1) {
-                            setDefaultBranchIdForEmp(b.branchId);
+                            setDefaultBranchIdForEmp(null);
                           }
                           return updated;
                         });
@@ -2126,7 +2286,9 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                         type="button"
                         size="sm"
                         variant={isDefault ? 'primary' : 'secondary'}
-                        onClick={() => setDefaultBranchIdForEmp(b.branchId)}
+                        onClick={() =>
+                          setDefaultBranchIdForEmp(isDefault ? null : b.branchId)
+                        }
                       >
                         {isDefault
                           ? isAr
@@ -2145,7 +2307,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       </Modal>
 
       {/* ====================================================================
-          MODAL 4: ADD / EDIT EMPLOYEE (WITH BRANCH ALLOCATION)
+          MODAL 4: ADD / EDIT APPLICATION USER (WITH BRANCH ALLOCATION)
           ==================================================================== */}
       <Modal
         open={empModalOpen}
@@ -2153,11 +2315,11 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
         title={
           editingEmpId
             ? isAr
-              ? 'تعديل بيانات الموظف'
-              : 'Edit Employee'
+              ? 'تعديل بيانات المستخدم'
+              : 'Edit Application User'
             : isAr
-            ? 'إضافة موظف جديد'
-            : 'Add New Employee'
+            ? 'إضافة مستخدم جديد للنظام'
+            : 'Add New Application User'
         }
         size="lg"
         footer={
@@ -2168,7 +2330,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
             <Button
               type="button"
               variant="primary"
-              disabled={savingEmp}
+              disabled={savingEmp || blockCreateNewUser}
               icon={<Save size={14} />}
               onClick={handleSaveEmployee}
             >
@@ -2178,11 +2340,11 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                   : 'Saving...'
                 : editingEmpId
                 ? isAr
-                  ? 'حفظ تعديلات الموظف'
-                  : 'Update Employee'
+                  ? 'حفظ تعديلات المستخدم'
+                  : 'Update User'
                 : isAr
-                ? 'إضافة الموظف'
-                : 'Create Employee'}
+                ? 'إضافة المستخدم'
+                : 'Create User'}
             </Button>
           </>
         }
@@ -2190,32 +2352,326 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="ug-grid-2">
             <TextInput
-              label={isAr ? 'الرقم الوظيفي (Staff ID)' : 'Staff ID'}
+              label={isAr ? 'رمز الموظف / معرف المستخدم (Employee Code)' : 'User / Staff ID (Employee Code)'}
               required
+              disabled={Boolean(editingEmpId)}
               placeholder="e.g. EMP-1025"
               value={empStaffId}
-              onChange={(e) => setEmpStaffId(e.target.value.toUpperCase())}
+              onChange={(e) => applyStaffIdLookup(e.target.value)}
             />
             <TextInput
               label={isAr ? 'البريد الإلكتروني الرسمي' : 'Corporate Email'}
               required
-              placeholder="e.g. name@uniglobal.bh"
+              disabled={
+                !editingEmpId &&
+                (!matchedEmployeeMaster || Boolean(matchedEmployeeMaster.email?.trim()))
+              }
+              placeholder={
+                !editingEmpId
+                  ? isAr
+                    ? 'يُجلب تلقائياً من سجل الموظفين'
+                    : 'Auto-fetched from Employee Master'
+                  : 'e.g. name@uniglobal.bh'
+              }
               value={empEmail}
               onChange={(e) => setEmpEmail(e.target.value)}
             />
           </div>
 
+          {!editingEmpId && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {duplicateAppUserMatch ? (
+                <Alert
+                  variant="danger"
+                  title={
+                    isAr
+                      ? 'هذا الموظف مضاف مسبقاً كمستخدم للنظام'
+                      : 'Already Added as Application User'
+                  }
+                >
+                  {isAr
+                    ? `رمز الموظف ${normalizedTypedCode} (${duplicateAppUserMatch.displayName}) مسجل بالفعل كمستخدم للنظام. لا يُسمح بتكرار المستخدمين.`
+                    : `Employee Code ${normalizedTypedCode} (${duplicateAppUserMatch.displayName}) is already registered as an Application User. Duplicate user accounts are restricted — use Edit on their user row instead.`}
+                </Alert>
+              ) : matchedEmployeeMaster ? (
+                <Alert
+                  variant="success"
+                  title={
+                    isAr
+                      ? `تم التحقق من سجل الموظفين (${matchedEmployeeMaster.employeeCode})`
+                      : `Employee Available in Employee Master (${matchedEmployeeMaster.employeeCode})`
+                  }
+                >
+                  {isAr
+                    ? `تم جلب الاسم والبريد الإلكتروني ورقم الجوال تلقائياً من سجل الموظفين.`
+                    : `Name (${empNameEn}) and Corporate Email (${empEmail || 'N/A'}) have been fetched automatically from Employee Master.`}
+                </Alert>
+              ) : typedStaffIdSuggestions.length > 0 ? (
+                <div
+                  style={{
+                    border: '1px solid var(--ug-border-strong)',
+                    borderRadius: 10,
+                    background: 'var(--ug-surface)',
+                    boxShadow: 'var(--ug-shadow-sm)',
+                    maxHeight: 165,
+                    overflowY: 'auto',
+                    padding: 4,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      color: 'var(--ug-muted)',
+                    }}
+                  >
+                    {isAr
+                      ? 'اختر الموظف المطابق من سجل الموظفين:'
+                      : 'Matching Employees in Employee Master (Click to select):'}
+                  </div>
+                  {typedStaffIdSuggestions.map((em) => {
+                    const fullEn = (em.fullName || `${em.firstName} ${em.lastName}`).trim();
+                    return (
+                      <button
+                        key={em.id}
+                        type="button"
+                        onClick={() => applyStaffIdLookup(em.employeeCode)}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '7px 10px',
+                          borderRadius: 7,
+                          border: 'none',
+                          background: 'transparent',
+                          textAlign: 'start',
+                          cursor: 'pointer',
+                          color: 'var(--ug-text)',
+                          fontSize: '0.82rem',
+                        }}
+                        onMouseEnter={(ev) => {
+                          ev.currentTarget.style.background = 'var(--ug-primary-soft)';
+                        }}
+                        onMouseLeave={(ev) => {
+                          ev.currentTarget.style.background = 'transparent';
+                        }}
+                      >
+                        <span>
+                          <strong style={{ color: 'var(--ug-primary)' }}>{em.employeeCode}</strong> — {fullEn}
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>{em.email}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : normalizedTypedCode ? (
+                <Alert
+                  variant="warning"
+                  title={
+                    isAr
+                      ? 'الموظف غير مسجل في سجل الموظفين (Employee Master)'
+                      : 'Employee Not Found in Employee Master'
+                  }
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span>
+                      {isAr
+                        ? `رمز الموظف ${normalizedTypedCode} غير مضاف في سجل الموظفين. يرجى إضافة الموظف في سجل الموظفين أولاً بنفس الرمز ثم إضافته هنا كمستخدم.`
+                        : `Employee Code ${normalizedTypedCode} has not been added in Employee Master yet. Please add the employee in Employee Master & Directory first using code ${normalizedTypedCode}, then add them here as an Application User.`}
+                    </span>
+                    {onNavigateModule && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          setEmpModalOpen(false);
+                          onNavigateModule('emp-directory');
+                        }}
+                      >
+                        {isAr ? 'الانتقال إلى سجل الموظفين →' : 'Open Employee Master →'}
+                      </Button>
+                    )}
+                  </div>
+                </Alert>
+              ) : null}
+
+              {/* Collapsed Accordion by Default — Search Employee Master on Demand (Scalable for Thousands of Employees) */}
+              <div className="ug-accordion">
+                <div className="ug-accordion-item">
+                  <button
+                    type="button"
+                    className="ug-accordion-trigger"
+                    onClick={() => setEmpLookupAccordionOpen((o) => !o)}
+                    style={{ padding: '9px 12px', fontSize: '0.82rem' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <Search size={14} style={{ color: 'var(--ug-primary)' }} />
+                      {isAr
+                        ? 'البحث عن موظف متاح في سجل الموظفين (Employee Master)'
+                        : 'Search Employee from Employee Master (By Name, Code, or Email)'}
+                    </span>
+                    <ChevronDown
+                      size={15}
+                      style={{
+                        transform: empLookupAccordionOpen ? 'rotate(180deg)' : 'rotate(0)',
+                        transition: 'transform 0.18s ease',
+                      }}
+                    />
+                  </button>
+
+                  {empLookupAccordionOpen && (
+                    <div
+                      className="ug-accordion-body"
+                      style={{
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <TextInput
+                        placeholder={
+                          isAr
+                            ? 'اكتب اسم الموظف أو الرمز الوظيفي أو البريد للبحث...'
+                            : 'Type Employee Code, Name, or Email to search...'
+                        }
+                        value={empLookupQuery}
+                        onChange={(e) => setEmpLookupQuery(e.target.value)}
+                      />
+
+                      {!trimmedAccordionQuery ? (
+                        <div style={{ fontSize: '0.78rem', color: 'var(--ug-muted)' }}>
+                          {isAr
+                            ? 'اكتب حرفاً أو رقماً واحداً على الأقل لعرض الموظفين المطابقين الغير مسجلين كمستخدمين.'
+                            : 'Start typing above to search eligible Employee Master records (not yet registered as users).'}
+                        </div>
+                      ) : accordionSearchResults.length === 0 ? (
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                            fontSize: '0.8rem',
+                            color: 'var(--ug-muted)',
+                          }}
+                        >
+                          <span>
+                            {isAr
+                              ? 'لا يوجد موظف مطابق غير مضاف كمستخدم. يرجى إضافته في سجل الموظفين أولاً.'
+                              : 'No matching unassigned employee found in Employee Master.'}
+                          </span>
+                          {onNavigateModule && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setEmpModalOpen(false);
+                                onNavigateModule('emp-directory');
+                              }}
+                            >
+                              {isAr ? 'إضافة في سجل الموظفين →' : 'Add in Employee Master →'}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            maxHeight: 165,
+                            overflowY: 'auto',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          {accordionSearchResults.map((em) => {
+                            const fullEn = (em.fullName || `${em.firstName} ${em.lastName}`).trim();
+                            return (
+                              <button
+                                key={em.id}
+                                type="button"
+                                onClick={() => {
+                                  applyStaffIdLookup(em.employeeCode);
+                                  setEmpLookupAccordionOpen(false);
+                                  setEmpLookupQuery('');
+                                }}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  padding: '7px 10px',
+                                  borderRadius: 8,
+                                  border: '1px solid var(--ug-border)',
+                                  background: 'var(--ug-surface)',
+                                  cursor: 'pointer',
+                                  textAlign: 'start',
+                                  fontSize: '0.81rem',
+                                  color: 'var(--ug-text)',
+                                }}
+                              >
+                                <span>
+                                  <strong style={{ color: 'var(--ug-primary)' }}>
+                                    {em.employeeCode}
+                                  </strong>{' '}
+                                  — {fullEn}
+                                </span>
+                                <span style={{ fontSize: '0.74rem', color: 'var(--ug-muted)' }}>
+                                  {em.email}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="ug-grid-2">
             <TextInput
-              label={isAr ? 'اسم الموظف (بالإنجليزية)' : 'Employee Name (English)'}
+              label={isAr ? 'اسم المستخدم (بالإنجليزية)' : 'User Name (English)'}
               required
-              placeholder="e.g. Mariam Al-Zayani"
+              disabled={!editingEmpId}
+              placeholder={
+                !editingEmpId
+                  ? isAr
+                    ? 'يُجلب تلقائياً من سجل الموظفين'
+                    : 'Auto-fetched from Employee Master'
+                  : 'e.g. Mariam Al-Zayani'
+              }
               value={empNameEn}
               onChange={(e) => setEmpNameEn(e.target.value)}
             />
             <TextInput
-              label={isAr ? 'اسم الموظف (بالعربية)' : 'Employee Name (Arabic)'}
-              placeholder="مثال: مريم الزياني"
+              label={isAr ? 'اسم المستخدم (بالعربية)' : 'User Name (Arabic)'}
+              disabled={!editingEmpId}
+              placeholder={
+                !editingEmpId
+                  ? isAr
+                    ? 'يُجلب تلقائياً من سجل الموظفين'
+                    : 'Auto-fetched from Employee Master'
+                  : 'مثال: مريم الزياني'
+              }
               value={empNameAr}
               onChange={(e) => setEmpNameAr(e.target.value)}
             />
@@ -2299,7 +2755,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
               onChange={setEmpCanCustomizeTheme}
             />
             <SwitchToggle
-              label={isAr ? 'حساب الموظف نشط (مسموح له بتسجيل الدخول)' : 'Employee Account Active (Permitted to Sign In)'}
+              label={isAr ? 'حساب المستخدم نشط (مسموح له بتسجيل الدخول)' : 'User Account Active (Permitted to Sign In)'}
               checked={empIsActive}
               onChange={setEmpIsActive}
             />
@@ -2307,7 +2763,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
 
           <div>
             <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 8, color: 'var(--ug-text)' }}>
-              {isAr ? 'الفروع المعينة للموظف:' : 'Assigned Branches:'}
+              {isAr ? 'الفروع المعينة للمستخدم:' : 'Assigned Branches:'}
             </div>
             <div
               style={{
@@ -2350,9 +2806,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                               ? [...prev, b.branchId]
                               : prev.filter((id) => id !== b.branchId);
                             if (!nextChecked && empDefaultBranchId === b.branchId) {
-                              setEmpDefaultBranchId(updated[0] ?? null);
-                            } else if (nextChecked && updated.length === 1) {
-                              setEmpDefaultBranchId(b.branchId);
+                              setEmpDefaultBranchId(null);
                             }
                             return updated;
                           });
@@ -2364,7 +2818,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                           type="button"
                           size="sm"
                           variant={isDef ? 'primary' : 'secondary'}
-                          onClick={() => setEmpDefaultBranchId(b.branchId)}
+                          onClick={() => setEmpDefaultBranchId(isDef ? null : b.branchId)}
                         >
                           {isDef ? (isAr ? 'الافتراضي ★' : 'Default ★') : isAr ? 'تعيين كافتراضي' : 'Set Default'}
                         </Button>
@@ -2407,12 +2861,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
             {isAr ? (
               <>
                 هل أنت متأكد من حذف الفرع <strong>{deleteBranchTarget.branchName}</strong> (
-                <code>{deleteBranchTarget.branchCode}</code>)؟ سيتم إزالة جميع تعيينات الموظفين المرتبطة بهذا الفرع.
+                <code>{deleteBranchTarget.branchCode}</code>)؟ سيتم إزالة جميع تعيينات المستخدمين المرتبطة بهذا الفرع.
               </>
             ) : (
               <>
                 Are you sure you want to delete branch <strong>{deleteBranchTarget.branchName}</strong> (
-                <code>{deleteBranchTarget.branchCode}</code>)? All employee branch allocations linked to this branch will also be removed.
+                <code>{deleteBranchTarget.branchCode}</code>)? All user branch allocations linked to this branch will also be removed.
               </>
             )}
           </div>
@@ -2420,12 +2874,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       </Modal>
 
       {/* ====================================================================
-          MODAL 6: DELETE EMPLOYEE CONFIRMATION
+          MODAL 6: DELETE USER CONFIRMATION
           ==================================================================== */}
       <Modal
         open={Boolean(deleteEmpTarget)}
         onClose={() => setDeleteEmpTarget(null)}
-        title={isAr ? 'تأكيد حذف الموظف' : 'Confirm Delete Employee'}
+        title={isAr ? 'تأكيد حذف المستخدم' : 'Confirm Delete User'}
         size="sm"
         footer={
           <>
@@ -2439,7 +2893,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
               icon={<Trash2 size={14} />}
               onClick={handleConfirmDeleteEmployee}
             >
-              {deletingEmp ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Delete Employee'}
+              {deletingEmp ? (isAr ? 'جاري الحذف...' : 'Deleting...') : isAr ? 'تأكيد الحذف' : 'Delete User'}
             </Button>
           </>
         }
@@ -2448,12 +2902,12 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
           <div style={{ fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--ug-text)' }}>
             {isAr ? (
               <>
-                هل أنت متأكد من حذف الموظف <strong>{deleteEmpTarget.displayName}</strong> (
+                هل أنت متأكد من حذف المستخدم <strong>{deleteEmpTarget.displayName}</strong> (
                 <code>{deleteEmpTarget.staffId}</code>)؟
               </>
             ) : (
               <>
-                Are you sure you want to permanently delete employee{' '}
+                Are you sure you want to permanently delete user{' '}
                 <strong>{deleteEmpTarget.displayName}</strong> (<code>{deleteEmpTarget.staffId}</code>)? Tip: Use{' '}
                 <strong>Disable</strong> instead if you only want to suspend sign-in access temporarily.
               </>

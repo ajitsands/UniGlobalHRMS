@@ -968,7 +968,10 @@ const AppContent: React.FC = () => {
         ) : resolvedTargetModule === 'ui-kit' ? (
           <ControlGalleryPage />
         ) : resolvedTargetModule === 'app-settings' ? (
-          <ApplicationSettingsPage onRequestLockScreen={() => triggerLockSession('manual')} />
+          <ApplicationSettingsPage
+            onRequestLockScreen={() => triggerLockSession('manual')}
+            onNavigateModule={handleSelectMenu}
+          />
         ) : resolvedTargetModule === 'releases' ? (
           <ReleaseTimelinePage />
         ) : resolvedTargetModule === 'audit' ? (
