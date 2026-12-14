@@ -96,6 +96,14 @@ public class UiSettingsService : IUiSettingsService
         entity.ShowCurrencyCode = dto.ShowCurrencyCode;
         entity.ShowCurrencyOnTotals = dto.ShowCurrencyOnTotals;
         entity.TimeZoneId = string.IsNullOrWhiteSpace(dto.TimeZoneId) ? "Asia/Bahrain" : dto.TimeZoneId.Trim();
+        entity.CompanyLogoBase64 = string.IsNullOrWhiteSpace(dto.CompanyLogoBase64) ? null : dto.CompanyLogoBase64.Trim();
+        entity.CompanyLogoFileName = string.IsNullOrWhiteSpace(dto.CompanyLogoFileName) ? null : dto.CompanyLogoFileName.Trim();
+        entity.CompanyLogoScope = string.Equals(dto.CompanyLogoScope, "BothInnerAndLogin", StringComparison.OrdinalIgnoreCase)
+            ? "BothInnerAndLogin"
+            : "InnerOnly";
+        entity.ServicePortalAccessMode = string.Equals(dto.ServicePortalAccessMode, "IndividualPermission", StringComparison.OrdinalIgnoreCase)
+            ? "IndividualPermission"
+            : "AllByDefault";
         entity.UpdatedBy = updatedBy;
         entity.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -142,6 +150,14 @@ public class UiSettingsService : IUiSettingsService
         ShowCurrencyCode = e.ShowCurrencyCode,
         ShowCurrencyOnTotals = e.ShowCurrencyOnTotals,
         TimeZoneId = string.IsNullOrWhiteSpace(e.TimeZoneId) ? "Asia/Bahrain" : e.TimeZoneId,
+        CompanyLogoBase64 = e.CompanyLogoBase64,
+        CompanyLogoFileName = e.CompanyLogoFileName,
+        CompanyLogoScope = string.Equals(e.CompanyLogoScope, "BothInnerAndLogin", StringComparison.OrdinalIgnoreCase)
+            ? "BothInnerAndLogin"
+            : "InnerOnly",
+        ServicePortalAccessMode = string.Equals(e.ServicePortalAccessMode, "IndividualPermission", StringComparison.OrdinalIgnoreCase)
+            ? "IndividualPermission"
+            : "AllByDefault",
         UpdatedBy = e.UpdatedBy,
         UpdatedAtUtc = e.UpdatedAtUtc
     };

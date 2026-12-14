@@ -268,13 +268,20 @@ public class AuthAndConfigController : ControllerBase
             return BadRequest(new { message = "Please enter both your User ID / Email and Password." });
         }
 
-        var user = await _svc.AuthenticatePasswordAsync(req.Identifier, req.Password, ct);
-        if (user is null)
+        try
         {
-            return Unauthorized(new { message = "Invalid User ID / Email or Password." });
-        }
+            var user = await _svc.AuthenticatePasswordAsync(req.Identifier, req.Password, ct);
+            if (user is null)
+            {
+                return Unauthorized(new { message = "Invalid User ID / Email or Password." });
+            }
 
-        return Ok(user);
+            return Ok(user);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     /// <summary>
@@ -338,13 +345,20 @@ public class AuthAndConfigController : ControllerBase
         [FromBody] OtpVerifyRequestDto req,
         CancellationToken ct)
     {
-        var user = await _svc.VerifyOtpChallengeAsync(req.ChallengeToken, req.OtpCode, ct);
-        if (user is null)
+        try
         {
-            return Unauthorized(new { message = "Invalid or expired 6-digit verification code." });
-        }
+            var user = await _svc.VerifyOtpChallengeAsync(req.ChallengeToken, req.OtpCode, ct);
+            if (user is null)
+            {
+                return Unauthorized(new { message = "Invalid or expired 6-digit verification code." });
+            }
 
-        return Ok(user);
+            return Ok(user);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+        }
     }
 
     /// <summary>

@@ -33,6 +33,11 @@ public class HrmsDbContext : DbContext
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<EmployeeProfileChangeRequest> EmployeeProfileChangeRequests => Set<EmployeeProfileChangeRequest>();
     public DbSet<EmployeeHistoryEvent> EmployeeHistoryEvents => Set<EmployeeHistoryEvent>();
+    public DbSet<MasterNationality> MasterNationalities => Set<MasterNationality>();
+    public DbSet<MasterJobTitle> MasterJobTitles => Set<MasterJobTitle>();
+    public DbSet<MasterGrade> MasterGrades => Set<MasterGrade>();
+    public DbSet<MasterAllowance> MasterAllowances => Set<MasterAllowance>();
+    public DbSet<EmployeeAllowanceItem> EmployeeAllowanceItems => Set<EmployeeAllowanceItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -47,6 +52,9 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.TimeFormat).HasMaxLength(16);
             e.Property(x => x.CurrencyCode).HasMaxLength(16);
             e.Property(x => x.TimeZoneId).HasMaxLength(64);
+            e.Property(x => x.CompanyLogoFileName).HasMaxLength(160);
+            e.Property(x => x.CompanyLogoScope).HasMaxLength(40);
+            e.Property(x => x.ServicePortalAccessMode).HasMaxLength(40);
             e.Property(x => x.UpdatedBy).HasMaxLength(100);
         });
 
@@ -343,6 +351,65 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.EventDescription).HasMaxLength(500);
             e.Property(x => x.RecordedBy).HasMaxLength(100);
         });
+
+        modelBuilder.Entity<MasterNationality>(e =>
+        {
+            e.ToTable("MasterNationalities");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.NationalityCode).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.NationalityCode).IsUnique();
+            e.Property(x => x.NationalityName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.NationalityNameAr).HasMaxLength(100);
+            e.Property(x => x.CountryName).HasMaxLength(120);
+            e.Property(x => x.DefaultJurisdiction).HasMaxLength(30);
+        });
+
+        modelBuilder.Entity<MasterJobTitle>(e =>
+        {
+            e.ToTable("MasterJobTitles");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.JobCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.JobCode).IsUnique();
+            e.Property(x => x.JobTitleEn).HasMaxLength(140).IsRequired();
+            e.Property(x => x.JobTitleAr).HasMaxLength(140);
+            e.Property(x => x.FunctionClass).HasMaxLength(40);
+            e.Property(x => x.DefaultGradeCode).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<MasterGrade>(e =>
+        {
+            e.ToTable("MasterGrades");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.GradeCode).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.GradeCode).IsUnique();
+            e.Property(x => x.GradeName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.GradeNameAr).HasMaxLength(100);
+            e.Property(x => x.MinBasicBhd).HasPrecision(18, 3);
+            e.Property(x => x.MaxBasicBhd).HasPrecision(18, 3);
+        });
+
+        modelBuilder.Entity<MasterAllowance>(e =>
+        {
+            e.ToTable("MasterAllowances");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AllowanceCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.AllowanceCode).IsUnique();
+            e.Property(x => x.AllowanceName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.AllowanceNameAr).HasMaxLength(120);
+            e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.DefaultAmountBhd).HasPrecision(18, 3);
+            e.Property(x => x.LeavePolicyNote).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<EmployeeAllowanceItem>(e =>
+        {
+            e.ToTable("EmployeeAllowanceItems");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AllowanceCode).HasMaxLength(40);
+            e.Property(x => x.AllowanceName).HasMaxLength(120);
+            e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.AmountBhd).HasPrecision(18, 3);
+        });
     }
 
     /// <summary>
@@ -361,7 +428,8 @@ public class HrmsDbContext : DbContext
 
             foreach (var prop in entry.Properties)
             {
-                bool isLargeBlob = prop.Metadata.Name == nameof(EmployeeDocument.FileDataBase64);
+                bool isLargeBlob = prop.Metadata.Name == nameof(EmployeeDocument.FileDataBase64) ||
+                                   prop.Metadata.Name == nameof(HRMS.Domain.Entities.AppUiSettings.CompanyLogoBase64);
                 object? FormatVal(object? val) =>
                     isLargeBlob && val is string s && s.Length > 0 ? $"[Attached File ({s.Length} chars)]" : val;
 

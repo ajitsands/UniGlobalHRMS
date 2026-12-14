@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
 using Dapper;
@@ -281,12 +283,16 @@ public class Milestone1Service : IMilestone1Service
             await _db.SaveChangesAsync(ct);
         }
 
-        // 4. Sync existing dbo.AppUsers + Active Branches AND Seed Rich Milestone 1 Sample Data
+        // 4. Seed Employee Master Configurations (Nationalities, Job Titles, Grades, Allowances + Leave Policy)
+        await SeedEmployeeMasterConfigurationsAsync(ct);
+
+        // 5. Sync existing dbo.AppUsers + Active Branches AND Seed Rich Milestone 1 Sample Data
         await SyncAppUsersIntoEmployeeMasterAsync(ct);
         await SeedAdditionalMilestone1SampleDataAsync(ct);
         await BackfillStatutoryGosiLmraAndOtherDocsAsync(ct);
+        await BackfillEmployeeAllowanceItemsAsync(ct);
 
-        // 5. Seed Customizable Dashboard KPIs & Graphs (dbo.DashboardWidgets)
+        // 6. Seed Customizable Dashboard KPIs & Graphs (dbo.DashboardWidgets)
         if (!await _db.DashboardWidgets.AnyAsync(ct))
         {
             _db.DashboardWidgets.AddRange(
@@ -548,7 +554,7 @@ public class Milestone1Service : IMilestone1Service
                 EmployeeCode = u.StaffId,
                 FirstName = fName,
                 LastName = lName,
-                FullNameAr = string.IsNullOrWhiteSpace(u.DisplayNameAr) ? u.DisplayName : u.DisplayNameAr,
+                FullNameAr = string.IsNullOrWhiteSpace(u.DisplayNameAr) ? (u.DisplayName ?? u.StaffId) : u.DisplayNameAr,
                 Gender = gender,
                 DateOfBirth = new DateTime(1990, 5, 14),
                 Nationality = nationality,
@@ -1248,7 +1254,11 @@ public class Milestone1Service : IMilestone1Service
 
             widgets = widgets.Where(w =>
             {
-                if (!canSeeSalary && salaryWidgetSources.Contains(w.DataSourceKey))
+                if (!canSeeSalary && (salaryWidgetSources.Contains(w.DataSourceKey) ||
+                    w.DataSourceKey.Contains("Payroll", StringComparison.OrdinalIgnoreCase) ||
+                    w.DataSourceKey.Contains("Salary", StringComparison.OrdinalIgnoreCase) ||
+                    w.DataSourceKey.Contains("Cost", StringComparison.OrdinalIgnoreCase) ||
+                    w.DataSourceKey.Contains("Allowance", StringComparison.OrdinalIgnoreCase)))
                     return false;
                 if (isStandardEmployee && string.Equals(w.DataSourceKey, "CHART_HEADCOUNT_BY_CR", StringComparison.OrdinalIgnoreCase))
                     return false;
@@ -1336,6 +1346,11 @@ public class Milestone1Service : IMilestone1Service
 
         var today = DateTime.UtcNow.Date;
         var palette = new[] { "#9E007E", "#00A76F", "#2563EB", "#F59E0B", "#7C3AED", "#0891B2", "#E11D48" };
+        var dbObjects = widgets.Any(w =>
+            w.DataSourceKey.StartsWith("DB_SP:", StringComparison.OrdinalIgnoreCase) ||
+            w.DataSourceKey.StartsWith("DB_VIEW:", StringComparison.OrdinalIgnoreCase))
+            ? await GetDashboardDbObjectsAsync(ct)
+            : new List<DashboardDbObjectDto>();
 
         var resolved = new List<DashboardBlockResolvedDto>();
         foreach (var w in widgets)
@@ -1368,7 +1383,15 @@ public class Milestone1Service : IMilestone1Service
                 IsActive = w.IsActive
             };
 
-            PopulateWidgetData(block, employees, loadedRates, companies, branches, bus, depts, docs, pendingReqs, today, palette);
+            if (block.DataSourceKey.StartsWith("DB_SP:", StringComparison.OrdinalIgnoreCase) ||
+                block.DataSourceKey.StartsWith("DB_VIEW:", StringComparison.OrdinalIgnoreCase))
+            {
+                await PopulateDbObjectWidgetAsync(block, dbObjects, companyId, branchId, businessUnitId, palette, ct);
+            }
+            else
+            {
+                PopulateWidgetData(block, employees, loadedRates, companies, branches, bus, depts, docs, pendingReqs, today, palette);
+            }
             resolved.Add(block);
         }
 
@@ -2020,6 +2043,8 @@ public class Milestone1Service : IMilestone1Service
         var depts = await _db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, ct);
         var docs = await _db.EmployeeDocuments.AsNoTracking().Where(d => d.IsCurrentVersion && d.IsAvailable).ToListAsync(ct);
         var docsByEmp = docs.GroupBy(d => d.EmployeeId).ToDictionary(g => g.Key, g => g.Select(x => x.DocumentType).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        var empAllowances = await _db.EmployeeAllowanceItems.AsNoTracking().ToListAsync(ct);
+        var allowancesByEmp = empAllowances.GroupBy(a => a.EmployeeId).ToDictionary(g => g.Key, g => g.ToList());
         var empNameMap = employees.ToDictionary(e => e.Id, e => $"{e.FirstName} {e.LastName}".Trim());
 
         return employees.Select(e =>
@@ -2028,6 +2053,7 @@ public class Milestone1Service : IMilestone1Service
             branches.TryGetValue(e.BranchId, out var br);
             bus.TryGetValue(e.BusinessUnitId, out var bu);
             depts.TryGetValue(e.DepartmentId, out var dep);
+            allowancesByEmp.TryGetValue(e.Id, out var empAlwList);
 
             var rate = ComputeLoadedRate(
                 e,
@@ -2118,7 +2144,20 @@ public class Milestone1Service : IMilestone1Service
                 LmraMonthlyFeeBhd = e.LmraMonthlyFeeBhd,
                 StandardMonthlyHours = e.StandardMonthlyHours,
                 PolicyAcknowledged = e.PolicyAcknowledged,
-                MissingRequiredDocuments = missing
+                HasServicePortalAccess = e.HasServicePortalAccess,
+                MissingRequiredDocuments = missing,
+                Allowances = canSeeSalary && empAlwList is not null
+                    ? empAlwList.Select(a => new EmployeeAllowanceItemDto
+                    {
+                        Id = a.Id,
+                        MasterAllowanceId = a.MasterAllowanceId,
+                        AllowanceCode = a.AllowanceCode,
+                        AllowanceName = a.AllowanceName,
+                        Category = a.Category,
+                        AmountBhd = a.AmountBhd,
+                        ApplicableDuringLeave = a.ApplicableDuringLeave
+                    }).ToList()
+                    : new List<EmployeeAllowanceItemDto>()
             };
         }).ToList();
     }
@@ -2224,6 +2263,23 @@ public class Milestone1Service : IMilestone1Service
             emp.TransportAllowanceBhd = req.TransportAllowanceBhd;
             emp.OtherAllowanceBhd = req.OtherAllowanceBhd;
             emp.AnnualAirTicketAllowanceBhd = req.AnnualAirTicketAllowanceBhd;
+
+            if (req.Allowances is not null && req.Allowances.Count > 0)
+            {
+                var masterAlws = await _db.MasterAllowances.AsNoTracking().ToDictionaryAsync(a => a.Id, ct);
+                decimal hSum = 0m, tSum = 0m, oSum = 0m;
+                foreach (var inAlw in req.Allowances)
+                {
+                    if (!masterAlws.TryGetValue(inAlw.MasterAllowanceId, out var ma)) continue;
+                    var amt = Math.Max(0m, inAlw.AmountBhd);
+                    if (string.Equals(ma.Category, "Housing", StringComparison.OrdinalIgnoreCase)) hSum += amt;
+                    else if (string.Equals(ma.Category, "Transport", StringComparison.OrdinalIgnoreCase)) tSum += amt;
+                    else oSum += amt;
+                }
+                emp.HousingAllowanceBhd = hSum;
+                emp.TransportAllowanceBhd = tSum;
+                emp.OtherAllowanceBhd = oSum;
+            }
         }
         emp.AnnualLeaveEntitlementDays = req.AnnualLeaveEntitlementDays <= 0 ? 30 : req.AnnualLeaveEntitlementDays;
         emp.TicketFrequencyYears = Math.Max(0, req.TicketFrequencyYears);
@@ -2236,10 +2292,47 @@ public class Milestone1Service : IMilestone1Service
         emp.LmraMonthlyFeeBhd = Math.Max(0m, req.LmraMonthlyFeeBhd);
         emp.StandardMonthlyHours = req.StandardMonthlyHours <= 0 ? 192m : req.StandardMonthlyHours;
         emp.PolicyAcknowledged = req.PolicyAcknowledged;
+        emp.HasServicePortalAccess = req.HasServicePortalAccess;
         emp.UpdatedAtUtc = DateTime.UtcNow;
         emp.UpdatedBy = updatedBy;
 
         await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+
+        // Sync Service Portal permission to linked AppUser account (if registered as portal user)
+        var linkedAppUser = await _db.AppUsers.FirstOrDefaultAsync(u => u.StaffId == emp.EmployeeCode, ct);
+        if (linkedAppUser is not null && linkedAppUser.HasServicePortalAccess != emp.HasServicePortalAccess)
+        {
+            linkedAppUser.HasServicePortalAccess = emp.HasServicePortalAccess;
+            linkedAppUser.UpdatedAtUtc = DateTime.UtcNow;
+            await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        }
+
+        // Save itemized Master Allowances linked to Employee
+        if (req.Allowances is not null && await CanRoleViewSalaryAsync(viewerRole, ct))
+        {
+            var oldItems = await _db.EmployeeAllowanceItems.Where(a => a.EmployeeId == emp.Id).ToListAsync(ct);
+            if (oldItems.Count > 0) _db.EmployeeAllowanceItems.RemoveRange(oldItems);
+
+            if (req.Allowances.Count > 0)
+            {
+                var masterAlws = await _db.MasterAllowances.AsNoTracking().ToDictionaryAsync(a => a.Id, ct);
+                foreach (var inAlw in req.Allowances)
+                {
+                    if (!masterAlws.TryGetValue(inAlw.MasterAllowanceId, out var ma)) continue;
+                    _db.EmployeeAllowanceItems.Add(new EmployeeAllowanceItem
+                    {
+                        EmployeeId = emp.Id,
+                        MasterAllowanceId = ma.Id,
+                        AllowanceCode = ma.AllowanceCode,
+                        AllowanceName = ma.AllowanceName,
+                        Category = ma.Category,
+                        AmountBhd = Math.Max(0m, inAlw.AmountBhd),
+                        ApplicableDuringLeave = inAlw.ApplicableDuringLeave ?? ma.ApplicableDuringLeave
+                    });
+                }
+            }
+            await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        }
 
         // Save or update inline Employee Master documents (CPR, Passport, Visa, LMRA, GOSI, and Custom-Titled "Other" docs + Avl + Attachments)
         if (req.InlineDocuments is not null && req.InlineDocuments.Count > 0)
@@ -2428,6 +2521,8 @@ public class Milestone1Service : IMilestone1Service
         var branches = await _db.Branches.AsNoTracking().ToListAsync(ct);
         var bus = await _db.BusinessUnits.AsNoTracking().ToListAsync(ct);
         var depts = await _db.Departments.AsNoTracking().ToListAsync(ct);
+        var masterNats = await _db.MasterNationalities.AsNoTracking().ToListAsync(ct);
+        var natMap = masterNats.ToDictionary(n => n.NationalityName, StringComparer.OrdinalIgnoreCase);
         var existingCodes = (await _db.Employees.AsNoTracking().Select(e => e.EmployeeCode).ToListAsync(ct))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -2485,7 +2580,14 @@ public class Milestone1Service : IMilestone1Service
             {
                 branchByCode.TryGetValue((r.BranchCode ?? "").Trim(), out var br);
                 var nat = string.IsNullOrWhiteSpace(r.Nationality) ? "Bahraini" : r.Nationality.Trim();
-                var isNational = nat.Equals("Bahraini", StringComparison.OrdinalIgnoreCase) || nat.Equals("Kuwaiti", StringComparison.OrdinalIgnoreCase);
+                bool isNational = natMap.TryGetValue(nat, out var natDef)
+                    ? natDef.IsGccNational
+                    : (nat.Equals("Bahraini", StringComparison.OrdinalIgnoreCase)
+                       || nat.Equals("Kuwaiti", StringComparison.OrdinalIgnoreCase)
+                       || nat.Equals("Saudi", StringComparison.OrdinalIgnoreCase)
+                       || nat.Equals("Emirati", StringComparison.OrdinalIgnoreCase)
+                       || nat.Equals("Qatari", StringComparison.OrdinalIgnoreCase)
+                       || nat.Equals("Omani", StringComparison.OrdinalIgnoreCase));
 
                 validEntities.Add(new EmployeeMaster
                 {
@@ -2507,12 +2609,14 @@ public class Milestone1Service : IMilestone1Service
                     FunctionClass = string.IsNullOrWhiteSpace(r.FunctionClass) ? dep.FunctionClass : r.FunctionClass.Trim(),
                     JobTitle = string.IsNullOrWhiteSpace(r.JobTitle) ? "Specialist" : r.JobTitle.Trim(),
                     JobTitleAr = string.IsNullOrWhiteSpace(r.JobTitle) ? "أخصائي" : r.JobTitle.Trim(),
+                    Grade = string.IsNullOrWhiteSpace(r.Grade) ? "G4" : r.Grade.Trim().ToUpperInvariant(),
                     JoiningDate = joinDt.Date,
                     ContractStartDate = joinDt.Date,
                     EmploymentStatus = "Active",
                     BasicSalaryBhd = r.BasicSalaryBhd,
                     HousingAllowanceBhd = r.HousingAllowanceBhd,
                     TransportAllowanceBhd = r.TransportAllowanceBhd,
+                    OtherAllowanceBhd = r.OtherAllowanceBhd,
                     IbanNumber = (r.IbanNumber ?? "").Trim(),
                     StandardMonthlyHours = 192m,
                     UpdatedBy = uploadedBy,
@@ -2853,5 +2957,758 @@ public class Milestone1Service : IMilestone1Service
             EventDate = e.EventDate.ToString("yyyy-MM-dd"),
             RecordedBy = e.RecordedBy
         }).ToList();
+    }
+
+    // ========================================================================
+    // 6. DASHBOARD STORED PROCEDURES (dash_sp*) & VIEWS (dash_view*) ENGINE
+    // ========================================================================
+
+    public async Task<List<DashboardDbObjectDto>> GetDashboardDbObjectsAsync(CancellationToken ct = default)
+    {
+        using var conn = _dapper.CreateConnection();
+        var sps = (await conn.QueryAsync<(string SchemaName, string ObjectName, int ObjectId)>(@"
+            SELECT
+                SCHEMA_NAME(p.schema_id) AS SchemaName,
+                p.name AS ObjectName,
+                p.object_id AS ObjectId
+            FROM sys.procedures p
+            WHERE p.is_ms_shipped = 0
+              AND p.name LIKE 'dash[_]sp%' ESCAPE '\'
+            ORDER BY p.name
+        ")).ToList();
+
+        var spParams = (await conn.QueryAsync<(int ObjectId, string ParamName)>(@"
+            SELECT prm.object_id AS ObjectId, prm.name AS ParamName
+            FROM sys.parameters prm
+            INNER JOIN sys.procedures p ON p.object_id = prm.object_id
+            WHERE p.is_ms_shipped = 0
+              AND p.name LIKE 'dash[_]sp%' ESCAPE '\'
+              AND prm.parameter_id > 0
+            ORDER BY prm.parameter_id
+        ")).ToList();
+
+        var paramByObj = spParams.GroupBy(x => x.ObjectId).ToDictionary(g => g.Key, g => g.Select(x => x.ParamName).ToList());
+
+        var views = (await conn.QueryAsync<(string SchemaName, string ObjectName)>(@"
+            SELECT
+                SCHEMA_NAME(v.schema_id) AS SchemaName,
+                v.name AS ObjectName
+            FROM sys.views v
+            WHERE v.is_ms_shipped = 0
+              AND v.name LIKE 'dash[_]view%' ESCAPE '\'
+            ORDER BY v.name
+        ")).ToList();
+
+        var result = new List<DashboardDbObjectDto>();
+        foreach (var sp in sps)
+        {
+            paramByObj.TryGetValue(sp.ObjectId, out var prms);
+            prms ??= new List<string>();
+            result.Add(new DashboardDbObjectDto
+            {
+                ObjectName = sp.ObjectName,
+                SchemaName = sp.SchemaName,
+                ObjectType = "StoredProcedure",
+                SourceKey = $"DB_SP:{sp.ObjectName}",
+                DisplayLabel = prms.Count > 0
+                    ? $"SP: {sp.SchemaName}.{sp.ObjectName} ({string.Join(", ", prms)})"
+                    : $"SP: {sp.SchemaName}.{sp.ObjectName}",
+                Parameters = prms
+            });
+        }
+        foreach (var v in views)
+        {
+            result.Add(new DashboardDbObjectDto
+            {
+                ObjectName = v.ObjectName,
+                SchemaName = v.SchemaName,
+                ObjectType = "View",
+                SourceKey = $"DB_VIEW:{v.ObjectName}",
+                DisplayLabel = $"View: {v.SchemaName}.{v.ObjectName}",
+                Parameters = new List<string>()
+            });
+        }
+        return result;
+    }
+
+    public async Task<DashboardDbSourcePreviewDto> PreviewDashboardDbObjectAsync(
+        string sourceKey,
+        int? companyId = null,
+        int? branchId = null,
+        int? businessUnitId = null,
+        CancellationToken ct = default)
+    {
+        var dbObjects = await GetDashboardDbObjectsAsync(ct);
+        var tempBlock = new DashboardBlockResolvedDto
+        {
+            WidgetKind = "chart",
+            ChartType = "bar",
+            DataSourceKey = (sourceKey ?? string.Empty).Trim(),
+            SubtitleEn = string.Empty
+        };
+        var palette = new[] { "#9E007E", "#00A76F", "#2563EB", "#F59E0B", "#7C3AED", "#0891B2", "#E11D48" };
+        await PopulateDbObjectWidgetAsync(tempBlock, dbObjects, companyId, branchId, businessUnitId, palette, ct);
+
+        return new DashboardDbSourcePreviewDto
+        {
+            SourceKey = tempBlock.DataSourceKey,
+            KpiFormattedValue = tempBlock.KpiFormattedValue,
+            KpiNumericValue = tempBlock.KpiNumericValue,
+            KpiTrendText = tempBlock.KpiTrendText,
+            Series = tempBlock.Series,
+            RowCount = tempBlock.Series.Count
+        };
+    }
+
+    private async Task PopulateDbObjectWidgetAsync(
+        DashboardBlockResolvedDto block,
+        List<DashboardDbObjectDto> dbObjects,
+        int? companyId,
+        int? branchId,
+        int? businessUnitId,
+        string[] palette,
+        CancellationToken ct)
+    {
+        var rawKey = (block.DataSourceKey ?? string.Empty).Trim();
+        bool isSp = rawKey.StartsWith("DB_SP:", StringComparison.OrdinalIgnoreCase);
+        bool isView = rawKey.StartsWith("DB_VIEW:", StringComparison.OrdinalIgnoreCase);
+        if (!isSp && !isView)
+        {
+            block.KpiFormattedValue = "0";
+            block.KpiTrendText = "Invalid database source";
+            return;
+        }
+
+        var objName = isSp ? rawKey["DB_SP:".Length..].Trim() : rawKey["DB_VIEW:".Length..].Trim();
+        var matched = dbObjects.FirstOrDefault(o =>
+            string.Equals(o.ObjectName, objName, StringComparison.OrdinalIgnoreCase) &&
+            o.ObjectType == (isSp ? "StoredProcedure" : "View"));
+
+        if (matched is null)
+        {
+            block.KpiFormattedValue = "—";
+            block.KpiTrendText = $"DB object '{objName}' not found (must start with dash_sp or dash_view).";
+            block.Series = new List<ChartSeriesPointDto>();
+            return;
+        }
+
+        static string QuoteIdent(string s) => $"[{s.Replace("]", "]]")}]";
+
+        try
+        {
+            var conn = _db.Database.GetDbConnection();
+            bool shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose) await conn.OpenAsync(ct);
+
+            try
+            {
+                using var cmd = conn.CreateCommand();
+                if (isSp)
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.CommandText = $"{QuoteIdent(matched.SchemaName)}.{QuoteIdent(matched.ObjectName)}";
+                    foreach (var pName in matched.Parameters)
+                    {
+                        var p = cmd.CreateParameter();
+                        p.ParameterName = pName;
+                        if (string.Equals(pName, "@CompanyId", StringComparison.OrdinalIgnoreCase))
+                            p.Value = companyId.HasValue && companyId.Value > 0 ? companyId.Value : DBNull.Value;
+                        else if (string.Equals(pName, "@BranchId", StringComparison.OrdinalIgnoreCase))
+                            p.Value = branchId.HasValue && branchId.Value > 0 ? branchId.Value : DBNull.Value;
+                        else if (string.Equals(pName, "@BusinessUnitId", StringComparison.OrdinalIgnoreCase))
+                            p.Value = businessUnitId.HasValue && businessUnitId.Value > 0 ? businessUnitId.Value : DBNull.Value;
+                        else
+                            p.Value = DBNull.Value;
+                        cmd.Parameters.Add(p);
+                    }
+                }
+                else
+                {
+                    cmd.CommandType = CommandType.Text;
+                    cmd.CommandText = $"SELECT TOP 200 * FROM {QuoteIdent(matched.SchemaName)}.{QuoteIdent(matched.ObjectName)}";
+                }
+
+                var rows = new List<Dictionary<string, object?>>();
+                var colNames = new List<string>();
+                using (var reader = await cmd.ExecuteReaderAsync(ct))
+                {
+                    for (int i = 0; i < reader.FieldCount; i++)
+                        colNames.Add(reader.GetName(i));
+
+                    while (await reader.ReadAsync(ct))
+                    {
+                        var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < reader.FieldCount; i++)
+                        {
+                            dict[colNames[i]] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                        }
+                        rows.Add(dict);
+                    }
+                }
+
+                if (rows.Count == 0)
+                {
+                    block.KpiNumericValue = 0m;
+                    block.KpiFormattedValue = "0";
+                    block.KpiTrendText = $"{matched.SchemaName}.{matched.ObjectName} • No matching rows";
+                    block.Series = new List<ChartSeriesPointDto>();
+                    return;
+                }
+
+                static bool TryToDecimal(object? val, out decimal num)
+                {
+                    num = 0m;
+                    if (val is null) return false;
+                    switch (val)
+                    {
+                        case decimal d: num = d; return true;
+                        case int i: num = i; return true;
+                        case long l: num = l; return true;
+                        case short s: num = s; return true;
+                        case byte b: num = b; return true;
+                        case double db: num = (decimal)db; return true;
+                        case float fl: num = (decimal)fl; return true;
+                        default:
+                            return decimal.TryParse(Convert.ToString(val, CultureInfo.InvariantCulture), NumberStyles.Any, CultureInfo.InvariantCulture, out num);
+                    }
+                }
+
+                var firstRow = rows[0];
+                var preferredValCol = new[] { "Value", "KpiValue", "MetricValue", "Amount", "Total", "Count" }
+                    .FirstOrDefault(c => colNames.Contains(c, StringComparer.OrdinalIgnoreCase));
+                preferredValCol ??= colNames.FirstOrDefault(c => TryToDecimal(firstRow[c], out _));
+
+                var preferredLabelCol = new[] { "Label", "Category", "Name", "Title", "GroupName" }
+                    .FirstOrDefault(c => colNames.Contains(c, StringComparer.OrdinalIgnoreCase));
+                preferredLabelCol ??= colNames.FirstOrDefault(c => !string.Equals(c, preferredValCol, StringComparison.OrdinalIgnoreCase) && !TryToDecimal(firstRow[c], out _));
+
+                var preferredTrendCol = new[] { "TrendText", "Trend", "Subtitle", "Description", "Note" }
+                    .FirstOrDefault(c => colNames.Contains(c, StringComparer.OrdinalIgnoreCase));
+
+                // Map rows -> Series
+                var series = new List<ChartSeriesPointDto>();
+                if (rows.Count == 1 && colNames.Count > 1 && preferredLabelCol is null)
+                {
+                    // Single-row multi-metric result: turn each numeric column into a series point
+                    int idx = 0;
+                    foreach (var c in colNames)
+                    {
+                        if (TryToDecimal(firstRow[c], out var numVal))
+                        {
+                            series.Add(new ChartSeriesPointDto
+                            {
+                                Label = c,
+                                Value = numVal,
+                                Color = palette[idx % palette.Length]
+                            });
+                            idx++;
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        var r = rows[i];
+                        var lbl = preferredLabelCol is not null
+                            ? (Convert.ToString(r[preferredLabelCol], CultureInfo.InvariantCulture) ?? $"Row {i + 1}")
+                            : $"Row {i + 1}";
+                        decimal val = preferredValCol is not null && TryToDecimal(r[preferredValCol], out var parsed)
+                            ? parsed
+                            : 1m;
+                        var clr = r.TryGetValue("Color", out var cObj) && cObj is string cs && !string.IsNullOrWhiteSpace(cs)
+                            ? cs
+                            : palette[i % palette.Length];
+                        series.Add(new ChartSeriesPointDto { Label = lbl, Value = val, Color = clr });
+                    }
+                }
+                block.Series = series;
+
+                // Map KPI headline value & trend
+                decimal headlineNum = 0m;
+                if (rows.Count == 1 && preferredValCol is not null && TryToDecimal(firstRow[preferredValCol], out var singleVal))
+                {
+                    headlineNum = singleVal;
+                }
+                else if (preferredValCol is not null)
+                {
+                    headlineNum = series.Sum(s => s.Value);
+                }
+                else
+                {
+                    headlineNum = rows.Count;
+                }
+
+                block.KpiNumericValue = headlineNum;
+                block.KpiFormattedValue = headlineNum % 1m == 0m
+                    ? ((long)headlineNum).ToString("N0", CultureInfo.InvariantCulture)
+                    : headlineNum.ToString("N3", CultureInfo.InvariantCulture);
+
+                if (rows.Count == 1 && preferredTrendCol is not null && firstRow[preferredTrendCol] is not null)
+                {
+                    block.KpiTrendText = Convert.ToString(firstRow[preferredTrendCol], CultureInfo.InvariantCulture) ?? string.Empty;
+                }
+                else if (!string.IsNullOrWhiteSpace(block.SubtitleEn))
+                {
+                    block.KpiTrendText = $"{block.SubtitleEn} • {matched.ObjectName}";
+                }
+                else
+                {
+                    block.KpiTrendText = $"Live DB {(isSp ? "SP" : "View")}: {matched.ObjectName} ({rows.Count} row{(rows.Count == 1 ? "" : "s")})";
+                }
+            }
+            finally
+            {
+                if (shouldClose) await conn.CloseAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            block.KpiFormattedValue = "Err";
+            block.KpiTrendText = ex.Message;
+            block.Series = new List<ChartSeriesPointDto>();
+        }
+    }
+
+    // ========================================================================
+    // 7. EMPLOYEE MASTER CONFIGURATIONS (Nationality, Job Title, Grade, Allowances)
+    // ========================================================================
+
+    private async Task SeedEmployeeMasterConfigurationsAsync(CancellationToken ct)
+    {
+        if (!await _db.MasterNationalities.AnyAsync(ct))
+        {
+            _db.MasterNationalities.AddRange(
+                new MasterNationality { NationalityCode = "BH", NationalityName = "Bahraini", NationalityNameAr = "بحريني", CountryName = "Kingdom of Bahrain", IsGccNational = true, DefaultJurisdiction = "Bahrain", SortOrder = 10 },
+                new MasterNationality { NationalityCode = "KW", NationalityName = "Kuwaiti", NationalityNameAr = "كويتي", CountryName = "State of Kuwait", IsGccNational = true, DefaultJurisdiction = "Kuwait", SortOrder = 20 },
+                new MasterNationality { NationalityCode = "SA", NationalityName = "Saudi", NationalityNameAr = "سعودي", CountryName = "Saudi Arabia", IsGccNational = true, DefaultJurisdiction = "Bahrain", SortOrder = 30 },
+                new MasterNationality { NationalityCode = "AE", NationalityName = "Emirati", NationalityNameAr = "إماراتي", CountryName = "United Arab Emirates", IsGccNational = true, DefaultJurisdiction = "Bahrain", SortOrder = 40 },
+                new MasterNationality { NationalityCode = "OM", NationalityName = "Omani", NationalityNameAr = "عماني", CountryName = "Sultanate of Oman", IsGccNational = true, DefaultJurisdiction = "Bahrain", SortOrder = 50 },
+                new MasterNationality { NationalityCode = "QA", NationalityName = "Qatari", NationalityNameAr = "قطري", CountryName = "State of Qatar", IsGccNational = true, DefaultJurisdiction = "Bahrain", SortOrder = 60 },
+                new MasterNationality { NationalityCode = "IN", NationalityName = "Indian", NationalityNameAr = "هندي", CountryName = "India", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 70 },
+                new MasterNationality { NationalityCode = "PH", NationalityName = "Filipino", NationalityNameAr = "فلبيني", CountryName = "Philippines", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 80 },
+                new MasterNationality { NationalityCode = "EG", NationalityName = "Egyptian", NationalityNameAr = "مصري", CountryName = "Egypt", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 90 },
+                new MasterNationality { NationalityCode = "PK", NationalityName = "Pakistani", NationalityNameAr = "باكستاني", CountryName = "Pakistan", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 100 },
+                new MasterNationality { NationalityCode = "JO", NationalityName = "Jordanian", NationalityNameAr = "أردني", CountryName = "Jordan", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 110 },
+                new MasterNationality { NationalityCode = "GB", NationalityName = "British", NationalityNameAr = "بريطاني", CountryName = "United Kingdom", IsGccNational = false, DefaultJurisdiction = "Bahrain", SortOrder = 120 }
+            );
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (!await _db.MasterGrades.AnyAsync(ct))
+        {
+            _db.MasterGrades.AddRange(
+                new MasterGrade { GradeCode = "EXEC", GradeName = "Executive Leadership", GradeNameAr = "الإدارة التنفيذية", MinBasicBhd = 3000m, MaxBasicBhd = 6000m, SortOrder = 10 },
+                new MasterGrade { GradeCode = "G1", GradeName = "Grade 1 — Director / Head", GradeNameAr = "الدرجة الأولى — مدير إدارة", MinBasicBhd = 1800m, MaxBasicBhd = 3500m, SortOrder = 20 },
+                new MasterGrade { GradeCode = "G2", GradeName = "Grade 2 — Manager / Lead", GradeNameAr = "الدرجة الثانية — مدير / قائد فريق", MinBasicBhd = 1200m, MaxBasicBhd = 2200m, SortOrder = 30 },
+                new MasterGrade { GradeCode = "G3", GradeName = "Grade 3 — Senior Specialist", GradeNameAr = "الدرجة الثالثة — أخصائي أول", MinBasicBhd = 850m, MaxBasicBhd = 1500m, SortOrder = 40 },
+                new MasterGrade { GradeCode = "G4", GradeName = "Grade 4 — Specialist / Analyst", GradeNameAr = "الدرجة الرابعة — أخصائي / محلل", MinBasicBhd = 550m, MaxBasicBhd = 1050m, SortOrder = 50 },
+                new MasterGrade { GradeCode = "G5", GradeName = "Grade 5 — Associate / Junior", GradeNameAr = "الدرجة الخامسة — مساعد", MinBasicBhd = 350m, MaxBasicBhd = 650m, SortOrder = 60 }
+            );
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (!await _db.MasterJobTitles.AnyAsync(ct))
+        {
+            _db.MasterJobTitles.AddRange(
+                new MasterJobTitle { JobCode = "SYS-ADMIN", JobTitleEn = "System SuperAdmin", JobTitleAr = "مدير النظام الأعلى", FunctionClass = "BackOffice", DefaultGradeCode = "G1", SortOrder = 10 },
+                new MasterJobTitle { JobCode = "HR-MGR", JobTitleEn = "HR Manager", JobTitleAr = "مدير الموارد البشرية", FunctionClass = "BackOffice", DefaultGradeCode = "G1", SortOrder = 20 },
+                new MasterJobTitle { JobCode = "PAY-SPEC", JobTitleEn = "Payroll Specialist", JobTitleAr = "أخصائي الرواتب والأجور", FunctionClass = "BackOffice", DefaultGradeCode = "G2", SortOrder = 30 },
+                new MasterJobTitle { JobCode = "ADV-CONS", JobTitleEn = "Senior HR Consultant", JobTitleAr = "مستشار موارد بشرية أول", FunctionClass = "FrontLine", DefaultGradeCode = "G3", SortOrder = 40 },
+                new MasterJobTitle { JobCode = "ERP-ENG", JobTitleEn = "ERP Solutions Architect", JobTitleAr = "مهندس حلول تخطيط الموارد", FunctionClass = "FrontLine", DefaultGradeCode = "G2", SortOrder = 50 },
+                new MasterJobTitle { JobCode = "FIN-ANALYST", JobTitleEn = "Finance & WPS Analyst", JobTitleAr = "محلل المالية ونظام حماية الأجور", FunctionClass = "BackOffice", DefaultGradeCode = "G4", SortOrder = 60 },
+                new MasterJobTitle { JobCode = "OPS-SUP", JobTitleEn = "Field Operations Supervisor", JobTitleAr = "مشرف العمليات الميدانية", FunctionClass = "Manufacturing", DefaultGradeCode = "G4", SortOrder = 70 }
+            );
+            await _db.SaveChangesAsync(ct);
+        }
+
+        if (!await _db.MasterAllowances.AnyAsync(ct))
+        {
+            _db.MasterAllowances.AddRange(
+                new MasterAllowance
+                {
+                    AllowanceCode = "HOUSING",
+                    AllowanceName = "Housing Allowance",
+                    AllowanceNameAr = "بدل السكن",
+                    Category = "Housing",
+                    DefaultAmountBhd = 250.000m,
+                    ApplicableDuringLeave = true,
+                    LeavePolicyNote = "Applicable & paid during statutory paid leave periods",
+                    SortOrder = 10
+                },
+                new MasterAllowance
+                {
+                    AllowanceCode = "TRANSPORT",
+                    AllowanceName = "Transport / Commute Allowance",
+                    AllowanceNameAr = "بدل المواصلات",
+                    Category = "Transport",
+                    DefaultAmountBhd = 90.000m,
+                    ApplicableDuringLeave = false,
+                    LeavePolicyNote = "Suspended during extended leave / non-commuting leave periods",
+                    SortOrder = 20
+                },
+                new MasterAllowance
+                {
+                    AllowanceCode = "MOBILE",
+                    AllowanceName = "Mobile & Telecom Allowance",
+                    AllowanceNameAr = "بدل الاتصالات والهاتف",
+                    Category = "Other",
+                    DefaultAmountBhd = 25.000m,
+                    ApplicableDuringLeave = true,
+                    LeavePolicyNote = "Applicable during annual leave periods",
+                    SortOrder = 30
+                },
+                new MasterAllowance
+                {
+                    AllowanceCode = "FOOD",
+                    AllowanceName = "Meal & Subsistence Allowance",
+                    AllowanceNameAr = "بدل الطعام والإعاشة",
+                    Category = "Other",
+                    DefaultAmountBhd = 45.000m,
+                    ApplicableDuringLeave = false,
+                    LeavePolicyNote = "Not applicable during leave periods (active duty days only)",
+                    SortOrder = 40
+                },
+                new MasterAllowance
+                {
+                    AllowanceCode = "SPECIAL",
+                    AllowanceName = "Special Responsibility Allowance",
+                    AllowanceNameAr = "علاوة المسؤولية الخاصة",
+                    Category = "Other",
+                    DefaultAmountBhd = 100.000m,
+                    ApplicableDuringLeave = true,
+                    LeavePolicyNote = "Continues during paid annual leave",
+                    SortOrder = 50
+                }
+            );
+            await _db.SaveChangesAsync(ct);
+        }
+    }
+
+    private async Task BackfillEmployeeAllowanceItemsAsync(CancellationToken ct)
+    {
+        if (await _db.EmployeeAllowanceItems.AnyAsync(ct)) return;
+        var masterAlws = await _db.MasterAllowances.AsNoTracking().ToListAsync(ct);
+        var housingM = masterAlws.FirstOrDefault(a => a.Category == "Housing");
+        var transportM = masterAlws.FirstOrDefault(a => a.Category == "Transport");
+        var otherM = masterAlws.FirstOrDefault(a => a.Category == "Other");
+
+        var employees = await _db.Employees.AsNoTracking().ToListAsync(ct);
+        foreach (var e in employees)
+        {
+            if (e.HousingAllowanceBhd > 0 && housingM is not null)
+            {
+                _db.EmployeeAllowanceItems.Add(new EmployeeAllowanceItem
+                {
+                    EmployeeId = e.Id,
+                    MasterAllowanceId = housingM.Id,
+                    AllowanceCode = housingM.AllowanceCode,
+                    AllowanceName = housingM.AllowanceName,
+                    Category = housingM.Category,
+                    AmountBhd = e.HousingAllowanceBhd,
+                    ApplicableDuringLeave = housingM.ApplicableDuringLeave
+                });
+            }
+            if (e.TransportAllowanceBhd > 0 && transportM is not null)
+            {
+                _db.EmployeeAllowanceItems.Add(new EmployeeAllowanceItem
+                {
+                    EmployeeId = e.Id,
+                    MasterAllowanceId = transportM.Id,
+                    AllowanceCode = transportM.AllowanceCode,
+                    AllowanceName = transportM.AllowanceName,
+                    Category = transportM.Category,
+                    AmountBhd = e.TransportAllowanceBhd,
+                    ApplicableDuringLeave = transportM.ApplicableDuringLeave
+                });
+            }
+            if (e.OtherAllowanceBhd > 0 && otherM is not null)
+            {
+                _db.EmployeeAllowanceItems.Add(new EmployeeAllowanceItem
+                {
+                    EmployeeId = e.Id,
+                    MasterAllowanceId = otherM.Id,
+                    AllowanceCode = otherM.AllowanceCode,
+                    AllowanceName = otherM.AllowanceName,
+                    Category = otherM.Category,
+                    AmountBhd = e.OtherAllowanceBhd,
+                    ApplicableDuringLeave = otherM.ApplicableDuringLeave
+                });
+            }
+        }
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<EmployeeMasterConfigurationsBundleDto> GetEmployeeMasterConfigurationsAsync(CancellationToken ct = default)
+    {
+        await SeedEmployeeMasterConfigurationsAsync(ct);
+        var nats = await _db.MasterNationalities.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.NationalityName).ToListAsync(ct);
+        var jobs = await _db.MasterJobTitles.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.JobTitleEn).ToListAsync(ct);
+        var grades = await _db.MasterGrades.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.GradeCode).ToListAsync(ct);
+        var alws = await _db.MasterAllowances.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.AllowanceName).ToListAsync(ct);
+
+        return new EmployeeMasterConfigurationsBundleDto
+        {
+            Nationalities = nats.Select(MapNationality).ToList(),
+            JobTitles = jobs.Select(MapJobTitle).ToList(),
+            Grades = grades.Select(MapGrade).ToList(),
+            Allowances = alws.Select(MapAllowance).ToList()
+        };
+    }
+
+    private static MasterNationalityDto MapNationality(MasterNationality x) => new()
+    {
+        Id = x.Id, NationalityCode = x.NationalityCode, NationalityName = x.NationalityName,
+        NationalityNameAr = x.NationalityNameAr, CountryName = x.CountryName,
+        IsGccNational = x.IsGccNational, DefaultJurisdiction = x.DefaultJurisdiction,
+        SortOrder = x.SortOrder, IsActive = x.IsActive
+    };
+
+    private static MasterJobTitleDto MapJobTitle(MasterJobTitle x) => new()
+    {
+        Id = x.Id, JobCode = x.JobCode, JobTitleEn = x.JobTitleEn, JobTitleAr = x.JobTitleAr,
+        FunctionClass = x.FunctionClass, DefaultGradeCode = x.DefaultGradeCode,
+        SortOrder = x.SortOrder, IsActive = x.IsActive
+    };
+
+    private static MasterGradeDto MapGrade(MasterGrade x) => new()
+    {
+        Id = x.Id, GradeCode = x.GradeCode, GradeName = x.GradeName, GradeNameAr = x.GradeNameAr,
+        MinBasicBhd = x.MinBasicBhd, MaxBasicBhd = x.MaxBasicBhd, SortOrder = x.SortOrder, IsActive = x.IsActive
+    };
+
+    private static MasterAllowanceDto MapAllowance(MasterAllowance x) => new()
+    {
+        Id = x.Id, AllowanceCode = x.AllowanceCode, AllowanceName = x.AllowanceName,
+        AllowanceNameAr = x.AllowanceNameAr, Category = x.Category, DefaultAmountBhd = x.DefaultAmountBhd,
+        ApplicableDuringLeave = x.ApplicableDuringLeave, LeavePolicyNote = x.LeavePolicyNote,
+        SortOrder = x.SortOrder, IsActive = x.IsActive
+    };
+
+    public async Task<List<MasterNationalityDto>> SaveMasterNationalityAsync(
+        SaveMasterNationalityRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var code = (req.NationalityCode ?? string.Empty).Trim().ToUpperInvariant();
+        var name = (req.NationalityName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
+            throw new InvalidOperationException("Nationality Code and Name are required.");
+
+        var editId = req.Id.GetValueOrDefault(0);
+        if (await _db.MasterNationalities.AnyAsync(x => x.Id != editId && x.NationalityCode == code, ct))
+            throw new InvalidOperationException($"Nationality Code '{code}' already exists.");
+
+        if (editId > 0)
+        {
+            var e = await _db.MasterNationalities.FirstOrDefaultAsync(x => x.Id == editId, ct)
+                ?? throw new InvalidOperationException("Nationality was not found.");
+            e.NationalityCode = code;
+            e.NationalityName = name;
+            e.NationalityNameAr = string.IsNullOrWhiteSpace(req.NationalityNameAr) ? name : req.NationalityNameAr.Trim();
+            e.CountryName = (req.CountryName ?? string.Empty).Trim();
+            e.IsGccNational = req.IsGccNational;
+            e.DefaultJurisdiction = string.IsNullOrWhiteSpace(req.DefaultJurisdiction) ? "Bahrain" : req.DefaultJurisdiction.Trim();
+            e.SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder;
+            e.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.MasterNationalities.Add(new MasterNationality
+            {
+                NationalityCode = code,
+                NationalityName = name,
+                NationalityNameAr = string.IsNullOrWhiteSpace(req.NationalityNameAr) ? name : req.NationalityNameAr.Trim(),
+                CountryName = (req.CountryName ?? string.Empty).Trim(),
+                IsGccNational = req.IsGccNational,
+                DefaultJurisdiction = string.IsNullOrWhiteSpace(req.DefaultJurisdiction) ? "Bahrain" : req.DefaultJurisdiction.Trim(),
+                SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder,
+                IsActive = req.IsActive
+            });
+        }
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterNationalities.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.NationalityName).ToListAsync(ct)).Select(MapNationality).ToList();
+    }
+
+    public async Task<List<MasterNationalityDto>> DeleteMasterNationalityAsync(int id, string updatedBy, CancellationToken ct = default)
+    {
+        var item = await _db.MasterNationalities.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new InvalidOperationException("Nationality was not found.");
+        int usedCount = await _db.Employees.CountAsync(e => e.Nationality == item.NationalityName, ct);
+        if (usedCount > 0)
+            throw new InvalidOperationException($"Cannot delete Nationality '{item.NationalityName}' because {usedCount} employee(s) use it. Deactivate it instead.");
+        _db.MasterNationalities.Remove(item);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterNationalities.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.NationalityName).ToListAsync(ct)).Select(MapNationality).ToList();
+    }
+
+    public async Task<List<MasterJobTitleDto>> SaveMasterJobTitleAsync(
+        SaveMasterJobTitleRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var code = (req.JobCode ?? string.Empty).Trim().ToUpperInvariant();
+        var titleEn = (req.JobTitleEn ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(titleEn))
+            throw new InvalidOperationException("Job Code and Job Title are required.");
+
+        var editId = req.Id.GetValueOrDefault(0);
+        if (await _db.MasterJobTitles.AnyAsync(x => x.Id != editId && x.JobCode == code, ct))
+            throw new InvalidOperationException($"Job Code '{code}' already exists.");
+
+        if (editId > 0)
+        {
+            var e = await _db.MasterJobTitles.FirstOrDefaultAsync(x => x.Id == editId, ct)
+                ?? throw new InvalidOperationException("Job Title was not found.");
+            e.JobCode = code;
+            e.JobTitleEn = titleEn;
+            e.JobTitleAr = string.IsNullOrWhiteSpace(req.JobTitleAr) ? titleEn : req.JobTitleAr.Trim();
+            e.FunctionClass = string.IsNullOrWhiteSpace(req.FunctionClass) ? "FrontLine" : req.FunctionClass.Trim();
+            e.DefaultGradeCode = string.IsNullOrWhiteSpace(req.DefaultGradeCode) ? "G4" : req.DefaultGradeCode.Trim().ToUpperInvariant();
+            e.SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder;
+            e.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.MasterJobTitles.Add(new MasterJobTitle
+            {
+                JobCode = code,
+                JobTitleEn = titleEn,
+                JobTitleAr = string.IsNullOrWhiteSpace(req.JobTitleAr) ? titleEn : req.JobTitleAr.Trim(),
+                FunctionClass = string.IsNullOrWhiteSpace(req.FunctionClass) ? "FrontLine" : req.FunctionClass.Trim(),
+                DefaultGradeCode = string.IsNullOrWhiteSpace(req.DefaultGradeCode) ? "G4" : req.DefaultGradeCode.Trim().ToUpperInvariant(),
+                SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder,
+                IsActive = req.IsActive
+            });
+        }
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterJobTitles.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.JobTitleEn).ToListAsync(ct)).Select(MapJobTitle).ToList();
+    }
+
+    public async Task<List<MasterJobTitleDto>> DeleteMasterJobTitleAsync(int id, string updatedBy, CancellationToken ct = default)
+    {
+        var item = await _db.MasterJobTitles.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new InvalidOperationException("Job Title was not found.");
+        int usedCount = await _db.Employees.CountAsync(e => e.JobTitle == item.JobTitleEn, ct);
+        if (usedCount > 0)
+            throw new InvalidOperationException($"Cannot delete Job Title '{item.JobTitleEn}' because {usedCount} employee(s) hold it. Deactivate it instead.");
+        _db.MasterJobTitles.Remove(item);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterJobTitles.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.JobTitleEn).ToListAsync(ct)).Select(MapJobTitle).ToList();
+    }
+
+    public async Task<List<MasterGradeDto>> SaveMasterGradeAsync(
+        SaveMasterGradeRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var code = (req.GradeCode ?? string.Empty).Trim().ToUpperInvariant();
+        var name = (req.GradeName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
+            throw new InvalidOperationException("Grade Code and Grade Name are required.");
+
+        var editId = req.Id.GetValueOrDefault(0);
+        if (await _db.MasterGrades.AnyAsync(x => x.Id != editId && x.GradeCode == code, ct))
+            throw new InvalidOperationException($"Grade Code '{code}' already exists.");
+
+        if (editId > 0)
+        {
+            var e = await _db.MasterGrades.FirstOrDefaultAsync(x => x.Id == editId, ct)
+                ?? throw new InvalidOperationException("Grade was not found.");
+            e.GradeCode = code;
+            e.GradeName = name;
+            e.GradeNameAr = string.IsNullOrWhiteSpace(req.GradeNameAr) ? name : req.GradeNameAr.Trim();
+            e.MinBasicBhd = Math.Max(0m, req.MinBasicBhd);
+            e.MaxBasicBhd = Math.Max(0m, req.MaxBasicBhd);
+            e.SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder;
+            e.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.MasterGrades.Add(new MasterGrade
+            {
+                GradeCode = code,
+                GradeName = name,
+                GradeNameAr = string.IsNullOrWhiteSpace(req.GradeNameAr) ? name : req.GradeNameAr.Trim(),
+                MinBasicBhd = Math.Max(0m, req.MinBasicBhd),
+                MaxBasicBhd = Math.Max(0m, req.MaxBasicBhd),
+                SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder,
+                IsActive = req.IsActive
+            });
+        }
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterGrades.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.GradeCode).ToListAsync(ct)).Select(MapGrade).ToList();
+    }
+
+    public async Task<List<MasterGradeDto>> DeleteMasterGradeAsync(int id, string updatedBy, CancellationToken ct = default)
+    {
+        var item = await _db.MasterGrades.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new InvalidOperationException("Grade was not found.");
+        int usedCount = await _db.Employees.CountAsync(e => e.Grade == item.GradeCode, ct);
+        if (usedCount > 0)
+            throw new InvalidOperationException($"Cannot delete Grade '{item.GradeCode}' because {usedCount} employee(s) use it. Deactivate it instead.");
+        _db.MasterGrades.Remove(item);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterGrades.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.GradeCode).ToListAsync(ct)).Select(MapGrade).ToList();
+    }
+
+    public async Task<List<MasterAllowanceDto>> SaveMasterAllowanceAsync(
+        SaveMasterAllowanceRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var code = (req.AllowanceCode ?? string.Empty).Trim().ToUpperInvariant();
+        var name = (req.AllowanceName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name))
+            throw new InvalidOperationException("Allowance Code and Name are required.");
+
+        var cat = string.IsNullOrWhiteSpace(req.Category) ? "Other" : req.Category.Trim();
+        var editId = req.Id.GetValueOrDefault(0);
+        if (await _db.MasterAllowances.AnyAsync(x => x.Id != editId && x.AllowanceCode == code, ct))
+            throw new InvalidOperationException($"Allowance Code '{code}' already exists.");
+
+        if (editId > 0)
+        {
+            var e = await _db.MasterAllowances.FirstOrDefaultAsync(x => x.Id == editId, ct)
+                ?? throw new InvalidOperationException("Allowance Policy was not found.");
+            e.AllowanceCode = code;
+            e.AllowanceName = name;
+            e.AllowanceNameAr = string.IsNullOrWhiteSpace(req.AllowanceNameAr) ? name : req.AllowanceNameAr.Trim();
+            e.Category = cat;
+            e.DefaultAmountBhd = Math.Max(0m, req.DefaultAmountBhd);
+            e.ApplicableDuringLeave = req.ApplicableDuringLeave;
+            e.LeavePolicyNote = (req.LeavePolicyNote ?? string.Empty).Trim();
+            e.SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder;
+            e.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.MasterAllowances.Add(new MasterAllowance
+            {
+                AllowanceCode = code,
+                AllowanceName = name,
+                AllowanceNameAr = string.IsNullOrWhiteSpace(req.AllowanceNameAr) ? name : req.AllowanceNameAr.Trim(),
+                Category = cat,
+                DefaultAmountBhd = Math.Max(0m, req.DefaultAmountBhd),
+                ApplicableDuringLeave = req.ApplicableDuringLeave,
+                LeavePolicyNote = (req.LeavePolicyNote ?? string.Empty).Trim(),
+                SortOrder = req.SortOrder <= 0 ? 10 : req.SortOrder,
+                IsActive = req.IsActive
+            });
+        }
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterAllowances.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.AllowanceName).ToListAsync(ct)).Select(MapAllowance).ToList();
+    }
+
+    public async Task<List<MasterAllowanceDto>> DeleteMasterAllowanceAsync(int id, string updatedBy, CancellationToken ct = default)
+    {
+        var item = await _db.MasterAllowances.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new InvalidOperationException("Allowance Policy was not found.");
+        int usedCount = await _db.EmployeeAllowanceItems.CountAsync(x => x.MasterAllowanceId == id, ct);
+        if (usedCount > 0)
+            throw new InvalidOperationException($"Cannot delete Allowance '{item.AllowanceName}' because {usedCount} employee allowance record(s) reference it. Deactivate it instead.");
+        _db.MasterAllowances.Remove(item);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        return (await _db.MasterAllowances.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.AllowanceName).ToListAsync(ct)).Select(MapAllowance).ToList();
     }
 }

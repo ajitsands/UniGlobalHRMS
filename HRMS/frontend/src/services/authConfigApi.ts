@@ -16,6 +16,9 @@ export interface LiveSystemCounts {
 export interface PublicBootstrapConfig {
   defaults: Record<string, SystemDefaultValueItem>;
   counts: LiveSystemCounts;
+  companyLogoBase64?: string | null;
+  companyLogoScope?: 'InnerOnly' | 'BothInnerAndLogin' | string;
+  servicePortalAccessMode?: 'AllByDefault' | 'IndividualPermission' | string;
 }
 
 export interface AllocatedBranchItem {
@@ -41,6 +44,8 @@ export interface AuthenticatedUserResponse {
   role: 'SuperAdmin' | 'HRManager' | 'PayrollManager' | 'Employee' | string;
   roleTitle: string;
   canCustomizeTheme: boolean;
+  hasServicePortalAccess?: boolean;
+  servicePortalAccessMode?: 'AllByDefault' | 'IndividualPermission' | string;
   preferredColorHex?: string | null;
   preferredBranchId?: number | null;
   lastVisitedMenuId?: string | null;
@@ -112,6 +117,7 @@ export interface StaffBranchAssignmentItem {
   role: string;
   roleTitle: string;
   canCustomizeTheme?: boolean;
+  hasServicePortalAccess?: boolean;
   isActive: boolean;
   defaultBranchId?: number | null;
   allocatedBranchIds: number[];
@@ -129,6 +135,7 @@ export interface SaveEmployeePayload {
   roleTitle: string;
   password?: string | null;
   canCustomizeTheme: boolean;
+  hasServicePortalAccess?: boolean;
   isActive: boolean;
   branchIds?: number[];
   defaultBranchId?: number | null;

@@ -178,9 +178,10 @@ public class EmployeeMaster
     public DateTime? LmraPermitExpiryDate { get; set; }
     public decimal LmraMonthlyFeeBhd { get; set; } = 0m; // e.g. 10.000 BHD/month Bahrain Expat LMRA fee
 
-    // Policy Acknowledgement (Req 3.1.13)
+    // Policy Acknowledgement (Req 3.1.13) & Service Portal Access Permission
     public bool PolicyAcknowledged { get; set; } = false;
     public DateTime? PolicyAcknowledgedAtUtc { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
@@ -238,4 +239,71 @@ public class EmployeeHistoryEvent
     public string EventDescription { get; set; } = string.Empty;
     public DateTime EventDate { get; set; } = DateTime.UtcNow.Date;
     public string RecordedBy { get; set; } = "HR";
+}
+
+// ============================================================================
+// GROUP D: EMPLOYEE MASTER CONFIGURATION TABLES (Nationality, Job Title, Grade, Allowances + Leave Policy)
+// ============================================================================
+
+public class MasterNationality
+{
+    public int Id { get; set; }
+    public string NationalityCode { get; set; } = string.Empty;
+    public string NationalityName { get; set; } = string.Empty;
+    public string NationalityNameAr { get; set; } = string.Empty;
+    public string CountryName { get; set; } = string.Empty;
+    public bool IsGccNational { get; set; } = false;
+    public string DefaultJurisdiction { get; set; } = "Bahrain";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterJobTitle
+{
+    public int Id { get; set; }
+    public string JobCode { get; set; } = string.Empty;
+    public string JobTitleEn { get; set; } = string.Empty;
+    public string JobTitleAr { get; set; } = string.Empty;
+    public string FunctionClass { get; set; } = "FrontLine";
+    public string DefaultGradeCode { get; set; } = "G4";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterGrade
+{
+    public int Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public string GradeName { get; set; } = string.Empty;
+    public string GradeNameAr { get; set; } = string.Empty;
+    public decimal MinBasicBhd { get; set; } = 0m;
+    public decimal MaxBasicBhd { get; set; } = 0m;
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterAllowance
+{
+    public int Id { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string AllowanceNameAr { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other"; // Housing | Transport | Other
+    public decimal DefaultAmountBhd { get; set; } = 0m;
+    public bool ApplicableDuringLeave { get; set; } = true;
+    public string LeavePolicyNote { get; set; } = string.Empty;
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class EmployeeAllowanceItem
+{
+    public int Id { get; set; }
+    public int EmployeeId { get; set; }
+    public int MasterAllowanceId { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other";
+    public decimal AmountBhd { get; set; } = 0m;
+    public bool ApplicableDuringLeave { get; set; } = true;
 }

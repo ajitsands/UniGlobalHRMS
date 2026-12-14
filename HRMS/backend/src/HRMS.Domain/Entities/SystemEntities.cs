@@ -75,6 +75,7 @@ public class AppUser
     public string RoleTitle { get; set; } = "Employee";
     public string PasswordHash { get; set; } = string.Empty;
     public bool CanCustomizeTheme { get; set; } = false; // Client CR 5.2: Permission-gated colour customization
+    public bool HasServicePortalAccess { get; set; } = true; // Configurable individual Service Portal permission
     public string? PreferredColorHex { get; set; }
     public int? PreferredBranchId { get; set; }
     public string? LastVisitedMenuId { get; set; } // Client CR 5.4: Re-open last visited page on next sign-in

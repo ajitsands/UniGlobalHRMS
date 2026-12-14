@@ -38,6 +38,7 @@ import {
   Coins,
   Database,
   Globe2,
+  Image as ImageIcon,
   Lock,
   Pencil,
   Plus,
@@ -47,6 +48,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   UserPlus,
   Users,
@@ -137,6 +139,14 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     lastSavedBy,
     lastSavedAtUtc,
     saveGlobalSettingsToDb,
+    companyLogoBase64,
+    setCompanyLogoBase64,
+    companyLogoFileName,
+    setCompanyLogoFileName,
+    companyLogoScope,
+    setCompanyLogoScope,
+    servicePortalAccessMode,
+    setServicePortalAccessMode,
     refreshPublicConfig,
   } = useTheme();
   const toast = useToast();
@@ -191,6 +201,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
   const [empRoleTitle, setEmpRoleTitle] = useState<string>('Employee');
   const [empPassword, setEmpPassword] = useState<string>('');
   const [empCanCustomizeTheme, setEmpCanCustomizeTheme] = useState<boolean>(false);
+  const [empHasPortalAccess, setEmpHasPortalAccess] = useState<boolean>(true);
   const [empIsActive, setEmpIsActive] = useState<boolean>(true);
   const [empBranchIds, setEmpBranchIds] = useState<number[]>([]);
   const [empDefaultBranchId, setEmpDefaultBranchId] = useState<number | null>(null);
@@ -460,6 +471,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     setEmpRoleTitle('Employee');
     setEmpPassword('');
     setEmpCanCustomizeTheme(false);
+    setEmpHasPortalAccess(servicePortalAccessMode !== 'IndividualPermission');
     setEmpIsActive(true);
     setEmpBranchIds([]);
     setEmpDefaultBranchId(null);
@@ -511,6 +523,11 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
       if (matchedEmp.jobTitle?.trim()) {
         setEmpRoleTitle(matchedEmp.jobTitle.trim());
       }
+      setEmpHasPortalAccess(
+        typeof matchedEmp.hasServicePortalAccess === 'boolean'
+          ? matchedEmp.hasServicePortalAccess
+          : servicePortalAccessMode !== 'IndividualPermission'
+      );
     } else {
       setEmpNameEn('');
       setEmpNameAr('');
@@ -530,6 +547,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
     setEmpRoleTitle(emp.roleTitle || emp.role || 'Employee');
     setEmpPassword('');
     setEmpCanCustomizeTheme(Boolean(emp.canCustomizeTheme));
+    setEmpHasPortalAccess(emp.hasServicePortalAccess ?? true);
     setEmpIsActive(emp.isActive);
     setEmpBranchIds([...(emp.allocatedBranchIds || [])]);
     setEmpDefaultBranchId(emp.defaultBranchId ?? null);
@@ -602,6 +620,7 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
           roleTitle: empRoleTitle.trim() || empRole,
           password: empPassword.trim() || null,
           canCustomizeTheme: empCanCustomizeTheme,
+          hasServicePortalAccess: empHasPortalAccess,
           isActive: empIsActive,
           branchIds: empBranchIds,
           defaultBranchId: chosenDef,
@@ -1425,6 +1444,284 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                         checked={lockCorporateTheme}
                         onChange={setLockCorporateTheme}
                       />
+
+                      {/* Employee Service Portal Access Policy (SuperAdmin Only) */}
+                      <div
+                        style={{
+                          padding: 16,
+                          borderRadius: 12,
+                          border: '1px solid var(--ug-border)',
+                          background: 'var(--ug-surface-alt)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--ug-text)' }}>
+                              {isAr ? 'سياسة وصول بوابة خدمة الموظفين' : 'Employee Login & Service Portal Access Policy'}
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--ug-muted)' }}>
+                              {isAr
+                                ? 'تحديد ما إذا كان جميع الموظفين يحصلون على صلاحية البوابة افتراضياً أم يتم منحها لكل مستخدم بشكل فردي.'
+                                : 'Control whether all employees receive Service Portal (ESS) login access automatically, or only when explicitly permitted per user.'}
+                            </div>
+                          </div>
+                          <Badge variant={servicePortalAccessMode === 'AllByDefault' ? 'success' : 'warning'}>
+                            {servicePortalAccessMode === 'AllByDefault' ? 'All Employees by Default' : 'Individual Permission'}
+                          </Badge>
+                        </div>
+
+                        <RadioGroup
+                          name="servicePortalAccessMode"
+                          label={isAr ? 'وضع منح الوصول للبوابة' : 'Service Portal Access Mode'}
+                          direction="row"
+                          value={servicePortalAccessMode}
+                          onChange={(val) =>
+                            setServicePortalAccessMode(val as 'AllByDefault' | 'IndividualPermission')
+                          }
+                          options={[
+                            {
+                              value: 'AllByDefault',
+                              label: isAr ? 'متاح لجميع الموظفين افتراضياً' : 'All Employees Receive Access by Default',
+                            },
+                            {
+                              value: 'IndividualPermission',
+                              label: isAr ? 'منح الصلاحية فردياً لكل موظف/مستخدم' : 'Granted Individually Per User Permission',
+                            },
+                          ]}
+                        />
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            disabled={isSavingToDb}
+                            icon={<Save size={14} />}
+                            onClick={async () => {
+                              const ok = await saveGlobalSettingsToDb(undefined, {
+                                servicePortalAccessMode,
+                              });
+                              if (ok) {
+                                await refreshPublicConfig();
+                                toast.success(
+                                  'Service Portal Policy Saved',
+                                  servicePortalAccessMode === 'AllByDefault'
+                                    ? 'All active employees now have Service Portal access by default.'
+                                    : 'Only users & employees with individual Service Portal permission can sign in to the portal.'
+                                );
+                              } else {
+                                toast.danger('Save Failed', 'Unable to save Service Portal access policy.');
+                              }
+                            }}
+                          >
+                            {isAr ? 'حفظ سياسة البوابة' : 'Save Service Portal Policy'}
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Corporate Company Logo Configuration (SuperAdmin Only) */}
+                      <div
+                        style={{
+                          padding: 16,
+                          borderRadius: 12,
+                          border: '1px solid var(--ug-border)',
+                          background: 'var(--ug-surface-alt)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 12,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <ImageIcon size={18} style={{ color: 'var(--ug-primary)' }} />
+                            <div>
+                              <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--ug-text)' }}>
+                                {isAr ? 'شعار الشركة المخصص (المشرف العام فقط)' : 'Company Logo Configuration (SuperAdmin Only)'}
+                              </div>
+                              <div style={{ fontSize: '0.8rem', color: 'var(--ug-muted)' }}>
+                                {isAr
+                                  ? 'رفع شعار الشركة والتحكم في ظهوره على الصفحات الداخلية فقط أو في شاشة تسجيل الدخول والصفحات الداخلية معاً.'
+                                  : 'Upload a custom company logo (PNG, JPG, SVG, WEBP up to 2 MB) and choose whether it appears only on Inner Pages or on Both Inner & Login Pages.'}
+                              </div>
+                            </div>
+                          </div>
+                          <Badge variant={companyLogoBase64 ? 'primary' : 'info'}>
+                            {companyLogoBase64
+                              ? companyLogoScope === 'BothInnerAndLogin'
+                                ? 'Custom: Inner + Login'
+                                : 'Custom: Inner Pages Only'
+                              : 'Default PROMPT Logo'}
+                          </Badge>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 16,
+                            flexWrap: 'wrap',
+                            padding: 12,
+                            borderRadius: 10,
+                            border: '1px dashed var(--ug-border-strong)',
+                            background: 'var(--ug-surface)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              minWidth: 160,
+                              height: 54,
+                              padding: '6px 12px',
+                              borderRadius: 8,
+                              border: '1px solid var(--ug-border)',
+                              background: '#ffffff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <img
+                              src={companyLogoBase64 || '/assets/logos/prompt_logo.png'}
+                              alt={companyLogoBase64 ? 'Uploaded Company Logo' : 'Default Prompt Logo'}
+                              style={{ maxHeight: 40, maxWidth: 180, objectFit: 'contain' }}
+                            />
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 220 }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--ug-text)' }}>
+                              {companyLogoBase64
+                                ? companyLogoFileName || 'custom-company-logo'
+                                : 'Using default PROMPT Solutions vector logo'}
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                              <label
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  padding: '6px 12px',
+                                  borderRadius: 8,
+                                  background: 'var(--ug-primary)',
+                                  color: '#ffffff',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <Upload size={14} />
+                                <span>{isAr ? 'رفع شعار الشركة' : 'Upload Company Logo'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    if (file.size > 2 * 1024 * 1024) {
+                                      toast.warning('Logo Too Large', 'Please choose an image file smaller than 2 MB.');
+                                      return;
+                                    }
+                                    const reader = new FileReader();
+                                    reader.onload = async () => {
+                                      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+                                      if (!dataUrl) return;
+                                      setCompanyLogoBase64(dataUrl);
+                                      setCompanyLogoFileName(file.name);
+                                      const ok = await saveGlobalSettingsToDb(undefined, {
+                                        companyLogoBase64: dataUrl,
+                                        companyLogoFileName: file.name,
+                                        companyLogoScope,
+                                      });
+                                      if (ok) {
+                                        await refreshPublicConfig();
+                                        toast.success('Company Logo Updated', `${file.name} saved and applied.`);
+                                      }
+                                    };
+                                    reader.readAsDataURL(file);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+
+                              {companyLogoBase64 && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="danger-ghost"
+                                  icon={<Trash2 size={14} />}
+                                  onClick={async () => {
+                                    setCompanyLogoBase64(null);
+                                    setCompanyLogoFileName('');
+                                    const ok = await saveGlobalSettingsToDb(undefined, {
+                                      companyLogoBase64: '',
+                                      companyLogoFileName: '',
+                                      companyLogoScope,
+                                    });
+                                    if (ok) {
+                                      await refreshPublicConfig();
+                                      toast.info('Default Logo Restored', 'Custom company logo cleared.');
+                                    }
+                                  }}
+                                >
+                                  {isAr ? 'استعادة الشعار الافتراضي' : 'Reset Default Logo'}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <RadioGroup
+                          name="companyLogoScope"
+                          label={isAr ? 'نطاق تطبيق شعار الشركة' : 'Logo Display Scope'}
+                          direction="row"
+                          value={companyLogoScope}
+                          onChange={(val) =>
+                            setCompanyLogoScope(val as 'InnerOnly' | 'BothInnerAndLogin')
+                          }
+                          options={[
+                            {
+                              value: 'InnerOnly',
+                              label: isAr ? 'الصفحات الداخلية فقط' : 'Inner Pages Only (Header, Drawer & Lock)',
+                            },
+                            {
+                              value: 'BothInnerAndLogin',
+                              label: isAr ? 'الصفحات الداخلية وصفحات تسجيل الدخول معاً' : 'Both Inner Pages & Login Pages',
+                            },
+                          ]}
+                        />
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            disabled={isSavingToDb}
+                            icon={<Save size={14} />}
+                            onClick={async () => {
+                              const ok = await saveGlobalSettingsToDb(undefined, {
+                                companyLogoBase64,
+                                companyLogoFileName,
+                                companyLogoScope,
+                              });
+                              if (ok) {
+                                await refreshPublicConfig();
+                                toast.success(
+                                  'Logo Settings Saved',
+                                  companyLogoScope === 'BothInnerAndLogin'
+                                    ? 'Custom logo active on Both Inner Pages & Login Screens.'
+                                    : 'Custom logo active on Inner Pages only (Login keeps default PROMPT brand).'
+                                );
+                              } else {
+                                toast.danger('Save Failed', 'Unable to save logo configuration.');
+                              }
+                            }}
+                          >
+                            {isAr ? 'حفظ إعدادات الشعار' : 'Save Logo Scope'}
+                          </Button>
+                        </div>
+                      </div>
                     </>
                   ) : (
                     <Alert variant="warning" title="SuperAdmin Protected Governance">
@@ -1816,14 +2113,20 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
                       },
                       {
                         key: 'isActive',
-                        header: isAr ? 'الحالة' : 'Status',
+                        header: isAr ? 'الحالة والصلاحية' : 'Status & Portal',
                         sortable: true,
-                        render: (s) =>
-                          s.isActive ? (
-                            <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>
-                          ) : (
-                            <Badge variant="warning">{isAr ? 'معطل' : 'Disabled'}</Badge>
-                          ),
+                        render: (s) => (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {s.isActive ? (
+                              <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>
+                            ) : (
+                              <Badge variant="warning">{isAr ? 'معطل' : 'Disabled'}</Badge>
+                            )}
+                            <Badge variant={s.hasServicePortalAccess === false ? 'warning' : 'info'}>
+                              {s.hasServicePortalAccess === false ? 'Portal Denied' : 'Portal Allowed'}
+                            </Badge>
+                          </div>
+                        ),
                       },
                       {
                         key: 'allocatedBranchNames',
@@ -2758,6 +3061,20 @@ export const ApplicationSettingsPage: React.FC<ApplicationSettingsPageProps> = (
               label={isAr ? 'حساب المستخدم نشط (مسموح له بتسجيل الدخول)' : 'User Account Active (Permitted to Sign In)'}
               checked={empIsActive}
               onChange={setEmpIsActive}
+            />
+            <SwitchToggle
+              label={
+                isAr
+                  ? 'السماح بالوصول إلى بوابة الخدمة الذاتية للموظفين (ESS)'
+                  : 'Allow Employee Service Portal Access (ESS)'
+              }
+              helpText={
+                servicePortalAccessMode === 'AllByDefault'
+                  ? 'Global Policy: All employees have Service Portal access by default (can still restrict individually).'
+                  : 'Global Policy: Individual Permission — Employees require this toggle enabled to access the Service Portal.'
+              }
+              checked={empHasPortalAccess}
+              onChange={setEmpHasPortalAccess}
             />
           </div>
 

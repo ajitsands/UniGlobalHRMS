@@ -202,7 +202,91 @@ export interface EmployeeMasterItem {
   lmraMonthlyFeeBhd: number;
   standardMonthlyHours: number;
   policyAcknowledged: boolean;
+  hasServicePortalAccess?: boolean;
   missingRequiredDocuments: string[];
+  allowances?: EmployeeAllowanceItem[];
+}
+
+export interface DashboardDbObjectItem {
+  objectName: string;
+  schemaName: string;
+  objectType: 'StoredProcedure' | 'View' | string;
+  sourceKey: string;
+  displayLabel: string;
+  parameters: string[];
+}
+
+export interface DashboardDbSourcePreview {
+  sourceKey: string;
+  kpiFormattedValue: string;
+  kpiNumericValue: number;
+  kpiTrendText: string;
+  series: ChartSeriesPoint[];
+  rowCount: number;
+}
+
+export interface MasterNationalityItem {
+  id: number;
+  nationalityCode: string;
+  nationalityName: string;
+  nationalityNameAr: string;
+  countryName: string;
+  isGccNational: boolean;
+  defaultJurisdiction: 'Bahrain' | 'Kuwait' | string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface MasterJobTitleItem {
+  id: number;
+  jobCode: string;
+  jobTitleEn: string;
+  jobTitleAr: string;
+  functionClass: string;
+  defaultGradeCode: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface MasterGradeItem {
+  id: number;
+  gradeCode: string;
+  gradeName: string;
+  gradeNameAr: string;
+  minBasicBhd: number;
+  maxBasicBhd: number;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface MasterAllowanceItem {
+  id: number;
+  allowanceCode: string;
+  allowanceName: string;
+  allowanceNameAr: string;
+  category: 'Housing' | 'Transport' | 'Other' | string;
+  defaultAmountBhd: number;
+  applicableDuringLeave: boolean;
+  leavePolicyNote: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface EmployeeAllowanceItem {
+  id?: number | null;
+  masterAllowanceId: number;
+  allowanceCode: string;
+  allowanceName: string;
+  category: string;
+  amountBhd: number;
+  applicableDuringLeave: boolean;
+}
+
+export interface EmployeeMasterConfigurationsBundle {
+  nationalities: MasterNationalityItem[];
+  jobTitles: MasterJobTitleItem[];
+  grades: MasterGradeItem[];
+  allowances: MasterAllowanceItem[];
 }
 
 export interface EmployeeInlineDocumentInput {
@@ -269,10 +353,12 @@ export interface BulkEmployeeImportRow {
   departmentCode: string;
   functionClass: string;
   jobTitle: string;
+  grade?: string;
   joiningDate: string;
   basicSalaryBhd: number;
   housingAllowanceBhd: number;
   transportAllowanceBhd: number;
+  otherAllowanceBhd?: number;
   ibanNumber: string;
 }
 
@@ -482,6 +568,29 @@ export async function deleteDashboardWidgetApi(
   });
   if (!res.ok) throw new Error(await readErr(res, 'Failed to delete dashboard widget.'));
   return (await res.json()) as DashboardBlockItem[];
+}
+
+export async function fetchDashboardDbObjectsApi(): Promise<DashboardDbObjectItem[]> {
+  const res = await fetch(`/api/v1/dashboard/db-objects?_t=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to discover dash_sp / dash_view database objects.'));
+  return (await res.json()) as DashboardDbObjectItem[];
+}
+
+export async function previewDashboardDbObjectApi(
+  sourceKey: string,
+  filters?: { companyId?: number | null; branchId?: number | null; businessUnitId?: number | null; role?: string }
+): Promise<DashboardDbSourcePreview> {
+  const qs = new URLSearchParams({
+    sourceKey,
+    role: filters?.role || 'SuperAdmin',
+    _t: String(Date.now()),
+  });
+  if (filters?.companyId && filters.companyId > 0) qs.set('companyId', String(filters.companyId));
+  if (filters?.branchId && filters.branchId > 0) qs.set('branchId', String(filters.branchId));
+  if (filters?.businessUnitId && filters.businessUnitId > 0) qs.set('businessUnitId', String(filters.businessUnitId));
+  const res = await fetch(`/api/v1/dashboard/db-objects/preview?${qs.toString()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to preview database source.'));
+  return (await res.json()) as DashboardDbSourcePreview;
 }
 
 export async function saveUserDashboardLayoutApi(
@@ -789,4 +898,120 @@ export async function fetchEmployeeTimelineApi(employeeId: number): Promise<Empl
   });
   if (!res.ok) throw new Error('Failed to load timeline.');
   return (await res.json()) as EmployeeTimelineEvent[];
+}
+
+// ---------------- Employee Master Configurations ----------------
+
+export async function fetchMasterConfigurationsApi(): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs?_t=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to load Master Configurations.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function saveMasterNationalityApi(
+  payload: Partial<MasterNationalityItem>,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch('/api/v1/milestone1/master-configs/nationalities', {
+    method: 'POST',
+    headers: buildHeaders(userName, role),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to save Nationality master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function deleteMasterNationalityApi(
+  id: number,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs/nationalities/${id}`, {
+    method: 'DELETE',
+    headers: buildHeaders(userName, role),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Nationality master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function saveMasterJobTitleApi(
+  payload: Partial<MasterJobTitleItem>,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch('/api/v1/milestone1/master-configs/job-titles', {
+    method: 'POST',
+    headers: buildHeaders(userName, role),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to save Job Title master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function deleteMasterJobTitleApi(
+  id: number,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs/job-titles/${id}`, {
+    method: 'DELETE',
+    headers: buildHeaders(userName, role),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Job Title master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function saveMasterGradeApi(
+  payload: Partial<MasterGradeItem>,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch('/api/v1/milestone1/master-configs/grades', {
+    method: 'POST',
+    headers: buildHeaders(userName, role),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to save Grade master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function deleteMasterGradeApi(
+  id: number,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs/grades/${id}`, {
+    method: 'DELETE',
+    headers: buildHeaders(userName, role),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Grade master.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function saveMasterAllowanceApi(
+  payload: Partial<MasterAllowanceItem>,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch('/api/v1/milestone1/master-configs/allowances', {
+    method: 'POST',
+    headers: buildHeaders(userName, role),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to save Allowance policy.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function deleteMasterAllowanceApi(
+  id: number,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs/allowances/${id}`, {
+    method: 'DELETE',
+    headers: buildHeaders(userName, role),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Allowance policy.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
 }

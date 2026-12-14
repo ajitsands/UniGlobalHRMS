@@ -38,6 +38,10 @@ export interface GlobalUiSettingsPayload {
   showCurrencyCode: boolean;
   showCurrencyOnTotals: boolean;
   timeZoneId: string;
+  companyLogoBase64?: string | null;
+  companyLogoFileName?: string | null;
+  companyLogoScope?: 'InnerOnly' | 'BothInnerAndLogin' | string;
+  servicePortalAccessMode?: 'AllByDefault' | 'IndividualPermission' | string;
   updatedBy?: string;
   updatedAtUtc?: string;
 }

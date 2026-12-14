@@ -165,6 +165,19 @@ public class Milestone1AndPlatformController : ControllerBase
         return Ok(blocks);
     }
 
+    [HttpGet("dashboard/db-objects")]
+    public async Task<ActionResult<List<DashboardDbObjectDto>>> GetDashboardDbObjects(CancellationToken ct = default)
+        => Ok(await _svc.GetDashboardDbObjectsAsync(ct));
+
+    [HttpGet("dashboard/db-objects/preview")]
+    public async Task<ActionResult<DashboardDbSourcePreviewDto>> PreviewDashboardDbObject(
+        [FromQuery] string sourceKey,
+        [FromQuery] int? companyId,
+        [FromQuery] int? branchId,
+        [FromQuery] int? businessUnitId,
+        CancellationToken ct = default)
+        => Ok(await _svc.PreviewDashboardDbObjectAsync(sourceKey, companyId, branchId, businessUnitId, ct));
+
     // ========================================================================
     // 3. MILESTONE 1 (D-HRMS-M1): BUSINESS UNITS, DEPARTMENTS & RBAC MATRIX
     // ========================================================================
@@ -393,4 +406,76 @@ public class Milestone1AndPlatformController : ControllerBase
         int employeeId,
         CancellationToken ct = default)
         => Ok(await _svc.GetEmployeeTimelineAsync(employeeId, ct));
+
+    // ========================================================================
+    // 6. EMPLOYEE MASTER CONFIGURATIONS (Nationality, Job Title, Grade, Allowances)
+    // ========================================================================
+
+    [HttpGet("milestone1/master-configs")]
+    public async Task<ActionResult<EmployeeMasterConfigurationsBundleDto>> GetMasterConfigs(CancellationToken ct = default)
+        => Ok(await _svc.GetEmployeeMasterConfigurationsAsync(ct));
+
+    [HttpPost("milestone1/master-configs/nationalities")]
+    public async Task<ActionResult<List<MasterNationalityDto>>> SaveMasterNationality(
+        [FromBody] SaveMasterNationalityRequestDto req,
+        CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.SaveMasterNationalityAsync(req, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("milestone1/master-configs/nationalities/{id:int}")]
+    public async Task<ActionResult<List<MasterNationalityDto>>> DeleteMasterNationality(int id, CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.DeleteMasterNationalityAsync(id, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("milestone1/master-configs/job-titles")]
+    public async Task<ActionResult<List<MasterJobTitleDto>>> SaveMasterJobTitle(
+        [FromBody] SaveMasterJobTitleRequestDto req,
+        CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.SaveMasterJobTitleAsync(req, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("milestone1/master-configs/job-titles/{id:int}")]
+    public async Task<ActionResult<List<MasterJobTitleDto>>> DeleteMasterJobTitle(int id, CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.DeleteMasterJobTitleAsync(id, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("milestone1/master-configs/grades")]
+    public async Task<ActionResult<List<MasterGradeDto>>> SaveMasterGrade(
+        [FromBody] SaveMasterGradeRequestDto req,
+        CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.SaveMasterGradeAsync(req, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("milestone1/master-configs/grades/{id:int}")]
+    public async Task<ActionResult<List<MasterGradeDto>>> DeleteMasterGrade(int id, CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.DeleteMasterGradeAsync(id, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpPost("milestone1/master-configs/allowances")]
+    public async Task<ActionResult<List<MasterAllowanceDto>>> SaveMasterAllowance(
+        [FromBody] SaveMasterAllowanceRequestDto req,
+        CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.SaveMasterAllowanceAsync(req, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("milestone1/master-configs/allowances/{id:int}")]
+    public async Task<ActionResult<List<MasterAllowanceDto>>> DeleteMasterAllowance(int id, CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.DeleteMasterAllowanceAsync(id, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

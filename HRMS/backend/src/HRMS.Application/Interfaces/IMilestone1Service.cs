@@ -27,6 +27,8 @@ public interface IMilestone1Service
     Task<List<DashboardBlockResolvedDto>> DeleteDashboardWidgetAsync(int id, string updatedBy, CancellationToken ct = default);
     Task<List<DashboardBlockResolvedDto>> SaveUserDashboardLayoutAsync(string staffId, SaveUserDashboardLayoutRequestDto req, CancellationToken ct = default);
     Task<List<DashboardBlockResolvedDto>> ResetUserDashboardLayoutAsync(string staffId, CancellationToken ct = default);
+    Task<List<DashboardDbObjectDto>> GetDashboardDbObjectsAsync(CancellationToken ct = default);
+    Task<DashboardDbSourcePreviewDto> PreviewDashboardDbObjectAsync(string sourceKey, int? companyId = null, int? branchId = null, int? businessUnitId = null, CancellationToken ct = default);
 
     // 3. Organization Hierarchy (Business Units / Profit Centres + Function Classes + Departments + Multi-Tenant RBAC Matrix)
     Task<List<BusinessUnitItemDto>> GetBusinessUnitsAsync(CancellationToken ct = default);
@@ -61,4 +63,15 @@ public interface IMilestone1Service
     Task<List<ProfileChangeRequestItemDto>> CreateProfileChangeRequestAsync(CreateProfileChangeRequestDto req, string requestedBy, CancellationToken ct = default);
     Task<List<ProfileChangeRequestItemDto>> ReviewProfileChangeRequestAsync(int requestId, ReviewProfileChangeRequestDto req, string reviewedBy, CancellationToken ct = default);
     Task<List<EmployeeTimelineEventDto>> GetEmployeeTimelineAsync(int employeeId, CancellationToken ct = default);
+
+    // 6. Employee Master Configurations (Nationalities, Job Titles, Grades, Allowances + Leave Applicability)
+    Task<EmployeeMasterConfigurationsBundleDto> GetEmployeeMasterConfigurationsAsync(CancellationToken ct = default);
+    Task<List<MasterNationalityDto>> SaveMasterNationalityAsync(SaveMasterNationalityRequestDto req, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterNationalityDto>> DeleteMasterNationalityAsync(int id, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterJobTitleDto>> SaveMasterJobTitleAsync(SaveMasterJobTitleRequestDto req, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterJobTitleDto>> DeleteMasterJobTitleAsync(int id, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterGradeDto>> SaveMasterGradeAsync(SaveMasterGradeRequestDto req, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterGradeDto>> DeleteMasterGradeAsync(int id, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterAllowanceDto>> SaveMasterAllowanceAsync(SaveMasterAllowanceRequestDto req, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterAllowanceDto>> DeleteMasterAllowanceAsync(int id, string updatedBy, CancellationToken ct = default);
 }

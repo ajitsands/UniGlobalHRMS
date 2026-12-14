@@ -535,10 +535,24 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 (SELECT COUNT(*) FROM dbo.AppUsers WHERE IsActive = 1) AS ActiveUsers
         ") ?? new LiveSystemCountsDto();
 
+        var uiRow = await _db.AppUiSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.ScopeKey == "GLOBAL_CORPORATE", ct);
+
+        var logoScope = string.Equals(uiRow?.CompanyLogoScope, "BothInnerAndLogin", StringComparison.OrdinalIgnoreCase)
+            ? "BothInnerAndLogin"
+            : "InnerOnly";
+        var portalMode = string.Equals(uiRow?.ServicePortalAccessMode, "IndividualPermission", StringComparison.OrdinalIgnoreCase)
+            ? "IndividualPermission"
+            : "AllByDefault";
+
         return new PublicBootstrapConfigDto
         {
             Defaults = dict,
-            Counts = counts
+            Counts = counts,
+            CompanyLogoBase64 = logoScope == "BothInnerAndLogin" ? uiRow?.CompanyLogoBase64 : null,
+            CompanyLogoScope = logoScope,
+            ServicePortalAccessMode = portalMode
         };
     }
 
@@ -785,6 +799,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 Role,
                 RoleTitle,
                 CanCustomizeTheme,
+                HasServicePortalAccess,
                 IsActive,
                 PreferredBranchId AS DefaultBranchId
             FROM dbo.AppUsers
@@ -917,6 +932,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             targetUser.Role = role;
             targetUser.RoleTitle = roleTitle;
             targetUser.CanCustomizeTheme = req.CanCustomizeTheme;
+            targetUser.HasServicePortalAccess = req.HasServicePortalAccess;
             targetUser.IsActive = req.IsActive;
             targetUser.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -946,6 +962,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
                 RoleTitle = roleTitle,
                 PasswordHash = HashPassword(rawPw),
                 CanCustomizeTheme = req.CanCustomizeTheme,
+                HasServicePortalAccess = req.HasServicePortalAccess,
                 PreferredColorHex = "#9E007E",
                 LastVisitedMenuId = "dashboard",
                 IsActive = req.IsActive,
@@ -958,6 +975,16 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         if (req.BranchIds is not null)
         {
             await AssignBranchesToEmployeeAsync(targetUser.Id, req.BranchIds, req.DefaultBranchId, updatedBy, ct);
+        }
+
+        // Sync Service Portal permission to linked Employee Master record
+        var linkedEmp = await _db.Employees.FirstOrDefaultAsync(e => e.EmployeeCode == targetUser.StaffId, ct);
+        if (linkedEmp is not null && linkedEmp.HasServicePortalAccess != targetUser.HasServicePortalAccess)
+        {
+            linkedEmp.HasServicePortalAccess = targetUser.HasServicePortalAccess;
+            linkedEmp.UpdatedAtUtc = DateTime.UtcNow;
+            linkedEmp.UpdatedBy = updatedBy;
+            await _db.SaveChangesWithAuditAsync(updatedBy, ct);
         }
 
         return await GetStaffBranchAssignmentsAsync(ct);
@@ -1172,6 +1199,15 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             b.IsDefault = validDefaultId.HasValue && b.BranchId == validDefaultId.Value;
         }
 
+        var portalCfg = await _db.AppUiSettings
+            .AsNoTracking()
+            .Where(x => x.ScopeKey == "GLOBAL_CORPORATE")
+            .Select(x => x.ServicePortalAccessMode)
+            .FirstOrDefaultAsync();
+        var portalMode = string.Equals(portalCfg, "IndividualPermission", StringComparison.OrdinalIgnoreCase)
+            ? "IndividualPermission"
+            : "AllByDefault";
+
         return new AuthenticatedUserDto
         {
             UserDbId = user.Id,
@@ -1182,6 +1218,8 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             Role = user.Role,
             RoleTitle = user.RoleTitle,
             CanCustomizeTheme = user.CanCustomizeTheme,
+            HasServicePortalAccess = portalMode == "AllByDefault" || user.HasServicePortalAccess,
+            ServicePortalAccessMode = portalMode,
             PreferredColorHex = user.PreferredColorHex,
             PreferredBranchId = validDefaultId,
             LastVisitedMenuId = user.LastVisitedMenuId,
@@ -1201,6 +1239,24 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             );
     }
 
+    private async Task EnsureServicePortalLoginAllowedAsync(AppUser user, CancellationToken ct)
+    {
+        if (!string.Equals(user.Role, "Employee", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var portalMode = await _db.AppUiSettings
+            .AsNoTracking()
+            .Where(x => x.ScopeKey == "GLOBAL_CORPORATE")
+            .Select(x => x.ServicePortalAccessMode)
+            .FirstOrDefaultAsync(ct);
+
+        if (string.Equals(portalMode, "IndividualPermission", StringComparison.OrdinalIgnoreCase) && !user.HasServicePortalAccess)
+        {
+            throw new InvalidOperationException(
+                "Service Portal login access has not been granted for your account. Please ask HR or your System Administrator to enable Service Portal access.");
+        }
+    }
+
     public async Task<AuthenticatedUserDto?> AuthenticatePasswordAsync(
         string identifier,
         string password,
@@ -1210,6 +1266,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         if (user is null) return null;
         if (!VerifyPassword(password, user.PasswordHash)) return null;
 
+        await EnsureServicePortalLoginAllowedAsync(user, ct);
         return await BuildAuthenticatedUserDtoAsync(user);
     }
 
@@ -1363,6 +1420,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
         var user = await _db.AppUsers.FirstOrDefaultAsync(u => u.Id == challenge.UserId && u.IsActive, ct);
         if (user is null) return null;
 
+        await EnsureServicePortalLoginAllowedAsync(user, ct);
         return await BuildAuthenticatedUserDtoAsync(user);
     }
 

@@ -26,6 +26,9 @@ public class PublicBootstrapConfigDto
 {
     public Dictionary<string, SystemDefaultValueDto> Defaults { get; set; } = new();
     public LiveSystemCountsDto Counts { get; set; } = new();
+    public string? CompanyLogoBase64 { get; set; }
+    public string CompanyLogoScope { get; set; } = "InnerOnly";
+    public string ServicePortalAccessMode { get; set; } = "AllByDefault";
 }
 
 public class AllocatedBranchDto
@@ -59,6 +62,8 @@ public class AuthenticatedUserDto
     public string Role { get; set; } = "Employee";
     public string RoleTitle { get; set; } = "Employee";
     public bool CanCustomizeTheme { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
+    public string ServicePortalAccessMode { get; set; } = "AllByDefault";
     public string? PreferredColorHex { get; set; }
     public int? PreferredBranchId { get; set; }
     public string? LastVisitedMenuId { get; set; }
@@ -180,6 +185,7 @@ public class StaffBranchAssignmentItemDto
     public string Role { get; set; } = string.Empty;
     public string RoleTitle { get; set; } = string.Empty;
     public bool CanCustomizeTheme { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
     public bool IsActive { get; set; }
     public int? DefaultBranchId { get; set; }
     public List<int> AllocatedBranchIds { get; set; } = new();
@@ -198,6 +204,7 @@ public class SaveEmployeeRequestDto
     public string RoleTitle { get; set; } = "Employee";
     public string? Password { get; set; }
     public bool CanCustomizeTheme { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
     public bool IsActive { get; set; } = true;
     public List<int>? BranchIds { get; set; }
     public int? DefaultBranchId { get; set; }

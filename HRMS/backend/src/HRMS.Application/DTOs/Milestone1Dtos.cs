@@ -286,7 +286,9 @@ public class EmployeeMasterDto
     public decimal StandardMonthlyHours { get; set; } = 192m;
 
     public bool PolicyAcknowledged { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
     public List<string> MissingRequiredDocuments { get; set; } = new(); // Req 3.1.07
+    public List<EmployeeAllowanceItemDto> Allowances { get; set; } = new();
 }
 
 public class EmployeeInlineDocumentInputDto
@@ -371,7 +373,9 @@ public class SaveEmployeeMasterRequestDto
     public decimal LmraMonthlyFeeBhd { get; set; }
     public decimal StandardMonthlyHours { get; set; } = 192m;
     public bool PolicyAcknowledged { get; set; }
+    public bool HasServicePortalAccess { get; set; } = true;
     public List<EmployeeInlineDocumentInputDto>? InlineDocuments { get; set; }
+    public List<SaveEmployeeAllowanceInputDto>? Allowances { get; set; }
 }
 
 // SLA Milestone 1 Deliverable: Loaded Hourly Labour Rate Publication Endpoint (for CRM & Project Tracker)
@@ -433,6 +437,8 @@ public class BulkEmployeeImportRowDto
     public decimal BasicSalaryBhd { get; set; }
     public decimal HousingAllowanceBhd { get; set; }
     public decimal TransportAllowanceBhd { get; set; }
+    public decimal OtherAllowanceBhd { get; set; }
+    public string Grade { get; set; } = string.Empty;
     public string IbanNumber { get; set; } = string.Empty;
 }
 
@@ -550,4 +556,160 @@ public class EmployeeTimelineEventDto
     public string EventDescription { get; set; } = string.Empty;
     public string EventDate { get; set; } = string.Empty;
     public string RecordedBy { get; set; } = string.Empty;
+}
+
+// ============================================================================
+// DASHBOARD DB STORED PROCEDURES (dash_sp*) & VIEWS (dash_view*) DTOs
+// ============================================================================
+
+public class DashboardDbObjectDto
+{
+    public string ObjectName { get; set; } = string.Empty;
+    public string SchemaName { get; set; } = "dbo";
+    public string ObjectType { get; set; } = "StoredProcedure"; // StoredProcedure | View
+    public string SourceKey { get; set; } = string.Empty;       // DB_SP:dash_sp_... | DB_VIEW:dash_view_...
+    public string DisplayLabel { get; set; } = string.Empty;
+    public List<string> Parameters { get; set; } = new();
+}
+
+public class DashboardDbSourcePreviewDto
+{
+    public string SourceKey { get; set; } = string.Empty;
+    public string KpiFormattedValue { get; set; } = "0";
+    public decimal KpiNumericValue { get; set; }
+    public string KpiTrendText { get; set; } = string.Empty;
+    public List<ChartSeriesPointDto> Series { get; set; } = new();
+    public int RowCount { get; set; }
+}
+
+// ============================================================================
+// EMPLOYEE MASTER CONFIGURATIONS DTOs (Nationality, Job Title, Grade, Allowances)
+// ============================================================================
+
+public class MasterNationalityDto
+{
+    public int Id { get; set; }
+    public string NationalityCode { get; set; } = string.Empty;
+    public string NationalityName { get; set; } = string.Empty;
+    public string NationalityNameAr { get; set; } = string.Empty;
+    public string CountryName { get; set; } = string.Empty;
+    public bool IsGccNational { get; set; }
+    public string DefaultJurisdiction { get; set; } = "Bahrain";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveMasterNationalityRequestDto
+{
+    public int? Id { get; set; }
+    public string NationalityCode { get; set; } = string.Empty;
+    public string NationalityName { get; set; } = string.Empty;
+    public string NationalityNameAr { get; set; } = string.Empty;
+    public string CountryName { get; set; } = string.Empty;
+    public bool IsGccNational { get; set; }
+    public string DefaultJurisdiction { get; set; } = "Bahrain";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterJobTitleDto
+{
+    public int Id { get; set; }
+    public string JobCode { get; set; } = string.Empty;
+    public string JobTitleEn { get; set; } = string.Empty;
+    public string JobTitleAr { get; set; } = string.Empty;
+    public string FunctionClass { get; set; } = "FrontLine";
+    public string DefaultGradeCode { get; set; } = "G4";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveMasterJobTitleRequestDto
+{
+    public int? Id { get; set; }
+    public string JobCode { get; set; } = string.Empty;
+    public string JobTitleEn { get; set; } = string.Empty;
+    public string JobTitleAr { get; set; } = string.Empty;
+    public string FunctionClass { get; set; } = "FrontLine";
+    public string DefaultGradeCode { get; set; } = "G4";
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterGradeDto
+{
+    public int Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public string GradeName { get; set; } = string.Empty;
+    public string GradeNameAr { get; set; } = string.Empty;
+    public decimal MinBasicBhd { get; set; }
+    public decimal MaxBasicBhd { get; set; }
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveMasterGradeRequestDto
+{
+    public int? Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public string GradeName { get; set; } = string.Empty;
+    public string GradeNameAr { get; set; } = string.Empty;
+    public decimal MinBasicBhd { get; set; }
+    public decimal MaxBasicBhd { get; set; }
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class MasterAllowanceDto
+{
+    public int Id { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string AllowanceNameAr { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other";
+    public decimal DefaultAmountBhd { get; set; }
+    public bool ApplicableDuringLeave { get; set; } = true;
+    public string LeavePolicyNote { get; set; } = string.Empty;
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveMasterAllowanceRequestDto
+{
+    public int? Id { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string AllowanceNameAr { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other";
+    public decimal DefaultAmountBhd { get; set; }
+    public bool ApplicableDuringLeave { get; set; } = true;
+    public string LeavePolicyNote { get; set; } = string.Empty;
+    public int SortOrder { get; set; } = 10;
+    public bool IsActive { get; set; } = true;
+}
+
+public class EmployeeAllowanceItemDto
+{
+    public int Id { get; set; }
+    public int MasterAllowanceId { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other";
+    public decimal AmountBhd { get; set; }
+    public bool ApplicableDuringLeave { get; set; } = true;
+}
+
+public class SaveEmployeeAllowanceInputDto
+{
+    public int MasterAllowanceId { get; set; }
+    public decimal AmountBhd { get; set; }
+    public bool? ApplicableDuringLeave { get; set; }
+}
+
+public class EmployeeMasterConfigurationsBundleDto
+{
+    public List<MasterNationalityDto> Nationalities { get; set; } = new();
+    public List<MasterJobTitleDto> JobTitles { get; set; } = new();
+    public List<MasterGradeDto> Grades { get; set; } = new();
+    public List<MasterAllowanceDto> Allowances { get; set; } = new();
 }

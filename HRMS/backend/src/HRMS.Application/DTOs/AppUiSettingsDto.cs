@@ -46,6 +46,12 @@ public class AppUiSettingsDto
 
     public string UpdatedBy { get; set; } = "SuperAdmin";
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    // Corporate Company Logo & Employee Service Portal Policy
+    public string? CompanyLogoBase64 { get; set; }
+    public string? CompanyLogoFileName { get; set; }
+    public string CompanyLogoScope { get; set; } = "InnerOnly";
+    public string ServicePortalAccessMode { get; set; } = "AllByDefault";
 }
 
 public class CreateUserInteractionDto

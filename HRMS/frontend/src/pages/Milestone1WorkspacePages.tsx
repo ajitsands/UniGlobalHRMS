@@ -59,8 +59,10 @@ import {
   deleteEmployeeMasterApi,
   deleteFunctionClassApi,
   DepartmentItem,
+  EmployeeAllowanceItem,
   EmployeeDocumentItem,
   EmployeeInlineDocumentInput,
+  EmployeeMasterConfigurationsBundle,
   EmployeeMasterItem,
   EmployeeTimelineEvent,
   fetchBusinessUnitsApi,
@@ -71,10 +73,15 @@ import {
   fetchEmployeeTimelineApi,
   fetchFunctionClassesApi,
   fetchLoadedLabourRatesApi,
+  fetchMasterConfigurationsApi,
   fetchProfileChangeRequestsApi,
   fetchRbacMatrixApi,
   FunctionClassItem,
   LoadedLabourRateItem,
+  MasterAllowanceItem,
+  MasterGradeItem,
+  MasterJobTitleItem,
+  MasterNationalityItem,
   ProfileChangeRequestItem,
   RbacPermissionItem,
   reviewProfileChangeRequestApi,
@@ -83,13 +90,22 @@ import {
   saveEmployeeDocumentApi,
   saveEmployeeMasterApi,
   saveFunctionClassApi,
+  saveMasterAllowanceApi,
+  saveMasterGradeApi,
+  saveMasterJobTitleApi,
+  saveMasterNationalityApi,
   saveRbacMatrixApi,
+  deleteMasterAllowanceApi,
+  deleteMasterGradeApi,
+  deleteMasterJobTitleApi,
+  deleteMasterNationalityApi,
   validateOrImportSpreadsheetApi,
 } from '../services/milestone1Api';
 
 export interface M1SharedProps {
   staffId: string;
   rawRole: string;
+  hasServicePortalAccess?: boolean;
 }
 
 const SHORT_CODE_GLOSSARY: { code: string; title: string; text: string }[] = [
@@ -215,7 +231,7 @@ const STANDARD_INLINE_DOC_TYPES: { type: string; label: string }[] = [
 // ============================================================================
 
 export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, rawRole }) => {
-  const { formatDate } = useTheme();
+  const { formatDate, servicePortalAccessMode } = useTheme();
   const toast = useToast();
 
   const [roleViewOverride, setRoleViewOverride] = useState<string>(rawRole);
@@ -225,6 +241,12 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
   const [bus, setBus] = useState<BusinessUnitItem[]>([]);
   const [depts, setDepts] = useState<DepartmentItem[]>([]);
   const [funcClasses, setFuncClasses] = useState<FunctionClassItem[]>([]);
+  const [masterConfigs, setMasterConfigs] = useState<EmployeeMasterConfigurationsBundle>({
+    nationalities: [],
+    jobTitles: [],
+    grades: [],
+    allowances: [],
+  });
   const [filterBu, setFilterBu] = useState<string>('');
   const [filterDept, setFilterDept] = useState<string>('');
   const [filterBranch, setFilterBranch] = useState<string>('');
@@ -235,19 +257,22 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
   const [saving, setSaving] = useState<boolean>(false);
   const [form, setForm] = useState<Record<string, unknown>>({});
   const [inlineDocs, setInlineDocs] = useState<EmployeeInlineDocumentInput[]>([]);
+  const [selectedAllowances, setSelectedAllowances] = useState<EmployeeAllowanceItem[]>([]);
+  const [allowancePickerId, setAllowancePickerId] = useState<string>('');
 
   // Timeline Modal (Req 3.1.11)
   const [timelineEmp, setTimelineEmp] = useState<EmployeeMasterItem | null>(null);
   const [timelineEvents, setTimelineEvents] = useState<EmployeeTimelineEvent[]>([]);
 
   const loadAll = async (r = roleViewOverride) => {
-    const [eRes, cRes, brRes, buRes, dpRes, fcRes] = await Promise.allSettled([
+    const [eRes, cRes, brRes, buRes, dpRes, fcRes, mcRes] = await Promise.allSettled([
       fetchEmployeesMasterApi(r),
       fetchCompaniesList(),
       fetchBranchesOverview(),
       fetchBusinessUnitsApi(),
       fetchDepartmentsApi(),
       fetchFunctionClassesApi(),
+      fetchMasterConfigurationsApi(),
     ]);
     if (eRes.status === 'fulfilled') setEmployees(eRes.value);
     if (cRes.status === 'fulfilled') setCompanies(cRes.value);
@@ -255,6 +280,7 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
     if (buRes.status === 'fulfilled') setBus(buRes.value);
     if (dpRes.status === 'fulfilled') setDepts(dpRes.value);
     if (fcRes.status === 'fulfilled') setFuncClasses(fcRes.value);
+    if (mcRes.status === 'fulfilled') setMasterConfigs(mcRes.value);
   };
 
   useEffect(() => {
@@ -411,7 +437,20 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
       lmraMonthlyFeeBhd: 0,
       standardMonthlyHours: 192,
       policyAcknowledged: false,
+      hasServicePortalAccess: servicePortalAccessMode !== 'IndividualPermission',
     });
+    const defaultAllowances: EmployeeAllowanceItem[] = masterConfigs.allowances
+      .filter((a) => a.isActive && (a.allowanceCode === 'ALW-HOUSING' || a.allowanceCode === 'ALW-TRANSPORT'))
+      .map((a) => ({
+        masterAllowanceId: a.id,
+        allowanceCode: a.allowanceCode,
+        allowanceName: a.allowanceName,
+        category: a.category,
+        amountBhd: a.allowanceCode === 'ALW-HOUSING' ? 200 : a.allowanceCode === 'ALW-TRANSPORT' ? 80 : a.defaultAmountBhd,
+        applicableDuringLeave: a.applicableDuringLeave,
+      }));
+    setSelectedAllowances(defaultAllowances);
+    setAllowancePickerId('');
     setInlineDocs(buildDefaultInlineDocs());
     setModalOpen(true);
   };
@@ -432,7 +471,10 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
       lmraPermitNumber: e.lmraPermitNumber ?? '',
       lmraPermitExpiryDate: e.lmraPermitExpiryDate ?? '',
       lmraMonthlyFeeBhd: e.lmraMonthlyFeeBhd ?? 0,
+      hasServicePortalAccess: e.hasServicePortalAccess ?? true,
     });
+    setSelectedAllowances(e.allowances ? [...e.allowances] : []);
+    setAllowancePickerId('');
     setModalOpen(true);
     try {
       const empDocs = await fetchEmployeeDocumentsApi(e.id, roleViewOverride, false);
@@ -440,6 +482,19 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
     } catch {
       setInlineDocs(buildDefaultInlineDocs([], e.cprOrCivilId, e.passportNumber, e.lmraPermitNumber));
     }
+  };
+
+  const syncAllowanceTotalsToForm = (items: EmployeeAllowanceItem[]) => {
+    if (items.length === 0) return;
+    const housing = items.filter((a) => a.category === 'Housing').reduce((s, a) => s + (Number(a.amountBhd) || 0), 0);
+    const transport = items.filter((a) => a.category === 'Transport').reduce((s, a) => s + (Number(a.amountBhd) || 0), 0);
+    const other = items.filter((a) => a.category !== 'Housing' && a.category !== 'Transport').reduce((s, a) => s + (Number(a.amountBhd) || 0), 0);
+    setForm((prev) => ({
+      ...prev,
+      housingAllowanceBhd: Math.round(housing * 1000) / 1000,
+      transportAllowanceBhd: Math.round(transport * 1000) / 1000,
+      otherAllowanceBhd: Math.round(other * 1000) / 1000,
+    }));
   };
 
   const handleSaveEmployee = async () => {
@@ -453,7 +508,15 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
           Boolean(d.fileDataBase64) ||
           d.isAvailable
       );
-      await saveEmployeeMasterApi({ ...form, inlineDocuments: filteredInline }, staffId, roleViewOverride);
+      await saveEmployeeMasterApi(
+        {
+          ...form,
+          allowances: selectedAllowances,
+          inlineDocuments: filteredInline,
+        },
+        staffId,
+        roleViewOverride
+      );
       setModalOpen(false);
       await loadAll(roleViewOverride);
       toast.success(
@@ -799,6 +862,17 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                 />
               ),
             },
+            {
+              id: 'emp-master-configs-tab',
+              label: `3. Master Configurations (Nationalities, Job Titles, Grades & Allowances)`,
+              content: (
+                <MasterConfigurationsManager
+                  staffId={staffId}
+                  configs={masterConfigs}
+                  onChanged={() => loadAll(roleViewOverride)}
+                />
+              ),
+            },
           ]}
         />
       </Card>
@@ -862,10 +936,36 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     value={String(form.fullNameAr ?? '')}
                     onChange={(e) => setForm({ ...form, fullNameAr: e.target.value })}
                   />
-                  <TextInput
-                    label="Nationality"
-                    value={String(form.nationality ?? '')}
-                    onChange={(e) => setForm({ ...form, nationality: e.target.value })}
+                  <SelectControl
+                    label="Nationality (Master Config)"
+                    helpText="Populated from Master Nationalities; automatically sets GCC National & Default Jurisdiction."
+                    searchable
+                    clearable={false}
+                    options={(() => {
+                      const activeNats = masterConfigs.nationalities.filter((n) => n.isActive);
+                      const list = activeNats.map((n) => ({
+                        value: n.nationalityName,
+                        label: `${n.nationalityName} (${n.countryName || n.nationalityCode})${n.isGccNational ? ' — GCC' : ''}`,
+                      }));
+                      const cur = String(form.nationality ?? '').trim();
+                      if (cur && !list.some((x) => x.value.toLowerCase() === cur.toLowerCase())) {
+                        list.unshift({ value: cur, label: cur });
+                      }
+                      return list;
+                    })()}
+                    value={String(form.nationality ?? 'Bahraini')}
+                    onChange={(val) => {
+                      const chosen = String(val);
+                      const nat = masterConfigs.nationalities.find(
+                        (n) => n.nationalityName.toLowerCase() === chosen.toLowerCase()
+                      );
+                      setForm({
+                        ...form,
+                        nationality: chosen,
+                        isGccNational: nat ? nat.isGccNational : form.isGccNational,
+                        jurisdiction: nat ? nat.defaultJurisdiction : form.jurisdiction,
+                      });
+                    }}
                   />
                   <SelectControl
                     label="Statutory Jurisdiction (GOSI/SIO vs PIFSS)"
@@ -884,6 +984,18 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                       label="GCC National (Bahraini / Kuwaiti Citizen)"
                       checked={Boolean(form.isGccNational)}
                       onChange={(chk) => setForm({ ...form, isGccNational: chk })}
+                    />
+                  </div>
+                  <div style={{ paddingTop: 14 }}>
+                    <SwitchToggle
+                      label="Service Portal Access Permitted (ESS Login)"
+                      helpText={
+                        servicePortalAccessMode === 'AllByDefault'
+                          ? 'Policy: All employees allowed by default.'
+                          : 'Policy: Individual permission required to sign in to Service Portal.'
+                      }
+                      checked={Boolean(form.hasServicePortalAccess ?? true)}
+                      onChange={(chk) => setForm({ ...form, hasServicePortalAccess: chk })}
                     />
                   </div>
                   <TextInput
@@ -971,10 +1083,37 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     value={String(form.functionClass ?? 'FrontLine')}
                     onChange={(v) => setForm({ ...form, functionClass: String(v) })}
                   />
-                  <TextInput
-                    label="Job Title"
+                  <SelectControl
+                    label="Job Title (Master Config)"
+                    searchable
+                    clearable={false}
+                    options={(() => {
+                      const activeTitles = masterConfigs.jobTitles.filter((t) => t.isActive);
+                      const list = activeTitles.map((t) => ({
+                        value: t.jobTitleEn,
+                        label: `${t.jobTitleEn}${t.defaultGradeCode ? ` [${t.defaultGradeCode}]` : ''}`,
+                      }));
+                      const cur = String(form.jobTitle ?? '').trim();
+                      if (cur && !list.some((x) => x.value.toLowerCase() === cur.toLowerCase())) {
+                        list.unshift({ value: cur, label: cur });
+                      }
+                      return list;
+                    })()}
                     value={String(form.jobTitle ?? '')}
-                    onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
+                    onChange={(val) => {
+                      const chosen = String(val);
+                      const jt = masterConfigs.jobTitles.find(
+                        (t) => t.jobTitleEn.toLowerCase() === chosen.toLowerCase()
+                      );
+                      const nextGrade = !form.id && jt?.defaultGradeCode ? jt.defaultGradeCode : String(form.grade ?? 'G4');
+                      setForm({
+                        ...form,
+                        jobTitle: chosen,
+                        jobTitleAr: jt?.jobTitleAr || String(form.jobTitleAr ?? chosen),
+                        functionClass: jt?.functionClass || String(form.functionClass ?? 'FrontLine'),
+                        grade: nextGrade,
+                      });
+                    }}
                   />
                   <TextInput
                     label="Joining Date (YYYY-MM-DD)"
@@ -999,10 +1138,31 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     disabled
                     value={String(form.promptCostCentreCode ?? 'CC-HQ-101')}
                   />
-                  <TextInput
-                    label="Grade"
+                  <SelectControl
+                    label="Grade (Master Config)"
+                    helpText="Populated from Master Grades; suggests annual leave & air ticket entitlements."
+                    searchable
+                    clearable={false}
+                    options={(() => {
+                      const activeGrades = masterConfigs.grades.filter((g) => g.isActive);
+                      const list = activeGrades.map((g) => ({
+                        value: g.gradeCode,
+                        label: `${g.gradeCode} — ${g.gradeName} (BHD ${g.minBasicBhd}–${g.maxBasicBhd})`,
+                      }));
+                      const cur = String(form.grade ?? 'G4').trim();
+                      if (cur && !list.some((x) => x.value === cur)) {
+                        list.unshift({ value: cur, label: cur });
+                      }
+                      return list;
+                    })()}
                     value={String(form.grade ?? 'G4')}
-                    onChange={(e) => setForm({ ...form, grade: e.target.value })}
+                    onChange={(val) => {
+                      const code = String(val);
+                      setForm({
+                        ...form,
+                        grade: code,
+                      });
+                    }}
                   />
                 </div>
               ),
@@ -1134,6 +1294,150 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     value={String(form.otherAllowanceBhd ?? 0)}
                     onChange={(e) => setForm({ ...form, otherAllowanceBhd: Number(e.target.value) || 0 })}
                   />
+                  <div
+                    style={{
+                      gridColumn: '1 / -1',
+                      padding: 12,
+                      borderRadius: 10,
+                      border: '1px solid var(--ug-border)',
+                      background: 'var(--ug-surface-alt)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--ug-text)' }}>
+                          Master Allowances &amp; Leave Period Policy
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--ug-muted)' }}>
+                          Select standardized allowances from Master Configuration. Policies define whether each allowance remains applicable during leave periods.
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                        <div style={{ minWidth: 260 }}>
+                          <SelectControl
+                            searchable
+                            clearable={false}
+                            placeholder="Select Master Allowance..."
+                            options={masterConfigs.allowances
+                              .filter(
+                                (a) =>
+                                  a.isActive &&
+                                  !selectedAllowances.some((sa) => sa.masterAllowanceId === a.id)
+                              )
+                              .map((a) => ({
+                                value: String(a.id),
+                                label: `${a.allowanceName} (${a.category} • ${a.applicableDuringLeave ? 'Paid During Leave' : 'No Leave Pay'})`,
+                              }))}
+                            value={allowancePickerId}
+                            onChange={(v) => setAllowancePickerId(String(v))}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          icon={<Plus size={13} />}
+                          onClick={() => {
+                            const mid = Number(allowancePickerId);
+                            const master = masterConfigs.allowances.find((a) => a.id === mid);
+                            if (!master) {
+                              toast.info('Select Allowance', 'Choose a Master Allowance from the dropdown first.');
+                              return;
+                            }
+                            const computedAmt = master.defaultAmountBhd;
+                            const next = [
+                              ...selectedAllowances,
+                              {
+                                masterAllowanceId: master.id,
+                                allowanceCode: master.allowanceCode,
+                                allowanceName: master.allowanceName,
+                                category: master.category,
+                                amountBhd: computedAmt,
+                                applicableDuringLeave: master.applicableDuringLeave,
+                              },
+                            ];
+                            setSelectedAllowances(next);
+                            setAllowancePickerId('');
+                            syncAllowanceTotalsToForm(next);
+                          }}
+                        >
+                          Add Allowance
+                        </Button>
+                      </div>
+                    </div>
+
+                    {selectedAllowances.length > 0 ? (
+                      <div className="ug-table-wrap">
+                        <table className="ug-table">
+                          <thead>
+                            <tr>
+                              <th>Allowance</th>
+                              <th>Category</th>
+                              <th>Leave Period Policy</th>
+                              <th>Monthly Amount (BHD)</th>
+                              <th />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedAllowances.map((item, idx) => (
+                              <tr key={item.masterAllowanceId || idx}>
+                                <td>
+                                  <strong>{item.allowanceName}</strong>{' '}
+                                  <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                                    ({item.allowanceCode})
+                                  </span>
+                                </td>
+                                <td>
+                                  <Badge variant="info">{item.category}</Badge>
+                                </td>
+                                <td>
+                                  <Badge variant={item.applicableDuringLeave ? 'success' : 'warning'}>
+                                    {item.applicableDuringLeave ? 'Applicable During Leave' : 'Not Paid During Leave'}
+                                  </Badge>
+                                </td>
+                                <td style={{ maxWidth: 150 }}>
+                                  <NumberInput
+                                    useGlobalCurrency
+                                    value={String(item.amountBhd)}
+                                    onChange={(ev) => {
+                                      const val = Number(ev.target.value) || 0;
+                                      const next = selectedAllowances.map((x, i) =>
+                                        i === idx ? { ...x, amountBhd: val } : x
+                                      );
+                                      setSelectedAllowances(next);
+                                      syncAllowanceTotalsToForm(next);
+                                    }}
+                                  />
+                                </td>
+                                <td>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="danger-ghost"
+                                    icon={<Trash2 size={13} />}
+                                    onClick={() => {
+                                      const next = selectedAllowances.filter((_, i) => i !== idx);
+                                      setSelectedAllowances(next);
+                                      if (next.length > 0) {
+                                        syncAllowanceTotalsToForm(next);
+                                      }
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ug-muted)' }}>
+                        No itemized Master Allowances attached yet — add above to automatically compute category totals &amp; enforce Leave Period rules.
+                      </div>
+                    )}
+                  </div>
                   <NumberInput
                     label="Standard Monthly Hours"
                     helpText="Contractual monthly divisor (e.g., 192 hrs or 208 hrs) used to calculate Loaded Hourly Labour Rate."
@@ -1325,6 +1629,17 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     </table>
                   </div>
                 </div>
+              ),
+            },
+            {
+              id: 'org-master-configs-tab',
+              label: '3. Employee Master Configurations (Nationalities, Job Titles, Grades & Allowances)',
+              content: (
+                <MasterConfigurationsManager
+                  staffId={staffId}
+                  configs={masterConfigs}
+                  onChanged={loadAll}
+                />
               ),
             },
           ]}
@@ -1550,48 +1865,143 @@ export const LoadedHourlyRatesPage: React.FC = () => {
 // 3. BULK EMPLOYEE SPREADSHEET VALIDATOR & IMPORTER (SLA D-HRMS-M1 + REQ 3.1.10)
 // ============================================================================
 
-const SAMPLE_UAT_CSV = `EmployeeCode,FirstName,LastName,FullNameAr,Email,MobileNumber,Nationality,Jurisdiction,CprOrCivilId,PassportNumber,CompanyCode,BranchCode,BusinessUnitCode,DepartmentCode,FunctionClass,JobTitle,JoiningDate,BasicSalaryBhd,HousingAllowanceBhd,TransportAllowanceBhd,IbanNumber
-EMP-1031,Noora,Al-Zayani,نورة الزياني,noora.zayani@uniglobal.bh,+973 39110022,Bahraini,Bahrain,950312441,BH7712901,UG-HQ,BR-MANAMA-HQ,BU-01,DEPT-CONS,FrontLine,Advisory Analyst,2026-01-15,920.000,220.000,80.000,BH67NBOB00001299887766
-EMP-1032,Sanjay,Menon,سانجاي مينون,sanjay.menon@uniglobal.bh,+973 36448811,Indian,Bahrain,910824552,Z8841209,UG-TRN,BR-SEEF,BU-05,DEPT-ERP,FrontLine,Senior .NET Engineer,2025-11-01,1250.000,300.000,90.000,BH11AUBB00018877112233
-HR-102,Duplicate,CodeTest,اختبار مكرر,invalid-email,3900,Bahraini,Bahrain,123,P1,INVALID-CR,BR-SEEF,BU-99,DEPT-NONE,FrontLine,Tester,not-a-date,0,0,0,SHORT`;
+const splitCsvLineRfc4180 = (line: string): string[] => {
+  const result: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      result.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+};
+
+const SAMPLE_UAT_CSV = `EmployeeCode,FirstName,LastName,FullNameAr,Email,MobileNumber,Nationality,Jurisdiction,CprOrCivilId,PassportNumber,CompanyCode,BranchCode,BusinessUnitCode,DepartmentCode,FunctionClass,JobTitle,Grade,JoiningDate,BasicSalaryBhd,HousingAllowanceBhd,TransportAllowanceBhd,OtherAllowanceBhd,IbanNumber
+EMP-1031,Noora,Al-Zayani,نورة الزياني,noora.zayani@uniglobal.bh,+973 39110022,Bahraini,Bahrain,950312441,BH7712901,UG-HQ,BR-MANAMA-HQ,BU-01,DEPT-CONS,FrontLine,Advisory Analyst,G4,2026-01-15,920.000,220.000,80.000,0.000,BH67NBOB00001299887766
+EMP-1032,Sanjay,Menon,سانجاي مينون,sanjay.menon@uniglobal.bh,+973 36448811,Indian,Bahrain,910824552,Z8841209,UG-TRN,BR-SEEF,BU-05,DEPT-ERP,FrontLine,Senior .NET Engineer,G5,2025-11-01,1250.000,300.000,90.000,50.000,BH11AUBB00018877112233
+HR-102,Duplicate,CodeTest,اختبار مكرر,invalid-email,3900,Bahraini,Bahrain,123,P1,INVALID-CR,BR-SEEF,BU-99,DEPT-NONE,FrontLine,Tester,G1,not-a-date,0,0,0,0,SHORT`;
 
 export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staffId }) => {
   const toast = useToast();
   const [csvText, setCsvText] = useState<string>(SAMPLE_UAT_CSV);
   const [result, setResult] = useState<BulkEmployeeImportResult | null>(null);
   const [running, setRunning] = useState<boolean>(false);
+  const [templateMeta, setTemplateMeta] = useState<{
+    companyCode: string;
+    branchCode: string;
+    businessUnitCode: string;
+    departmentCode: string;
+    nationality: string;
+    jobTitle: string;
+    grade: string;
+  }>({
+    companyCode: 'UG-HQ',
+    branchCode: 'BR-MANAMA-HQ',
+    businessUnitCode: 'BU-01',
+    departmentCode: 'DEPT-CONS',
+    nationality: 'Bahraini',
+    jobTitle: 'Consultant',
+    grade: 'G4',
+  });
+
+  useEffect(() => {
+    Promise.allSettled([
+      fetchCompaniesList(),
+      fetchBranchesOverview(),
+      fetchBusinessUnitsApi(),
+      fetchDepartmentsApi(),
+      fetchMasterConfigurationsApi(),
+    ]).then(([cRes, brRes, buRes, dRes, mcRes]) => {
+      setTemplateMeta((prev) => ({
+        companyCode: cRes.status === 'fulfilled' && cRes.value[0]?.companyCode ? cRes.value[0].companyCode : prev.companyCode,
+        branchCode: brRes.status === 'fulfilled' && brRes.value[0]?.branchCode ? brRes.value[0].branchCode : prev.branchCode,
+        businessUnitCode: buRes.status === 'fulfilled' && buRes.value[0]?.unitCode ? buRes.value[0].unitCode : prev.businessUnitCode,
+        departmentCode: dRes.status === 'fulfilled' && dRes.value[0]?.departmentCode ? dRes.value[0].departmentCode : prev.departmentCode,
+        nationality: mcRes.status === 'fulfilled' && mcRes.value.nationalities[0]?.nationalityName ? mcRes.value.nationalities[0].nationalityName : prev.nationality,
+        jobTitle: mcRes.status === 'fulfilled' && mcRes.value.jobTitles[0]?.jobTitleEn ? mcRes.value.jobTitles[0].jobTitleEn : prev.jobTitle,
+        grade: mcRes.status === 'fulfilled' && mcRes.value.grades[0]?.gradeCode ? mcRes.value.grades[0].gradeCode : prev.grade,
+      }));
+    });
+  }, []);
+
+  const downloadCsvTemplate = () => {
+    const header =
+      'EmployeeCode,FirstName,LastName,FullNameAr,Email,MobileNumber,Nationality,Jurisdiction,CprOrCivilId,PassportNumber,CompanyCode,BranchCode,BusinessUnitCode,DepartmentCode,FunctionClass,JobTitle,Grade,JoiningDate,BasicSalaryBhd,HousingAllowanceBhd,TransportAllowanceBhd,OtherAllowanceBhd,IbanNumber';
+    const sample1 = `EMP-1101,Aisha,Al-Khalifa,عائشة الخليفة,aisha.khalifa@uniglobal.bh,+973 39112233,${templateMeta.nationality},Bahrain,940518221,BH9102241,${templateMeta.companyCode},${templateMeta.branchCode},${templateMeta.businessUnitCode},${templateMeta.departmentCode},FrontLine,${templateMeta.jobTitle},${templateMeta.grade},2026-02-01,950.000,200.000,80.000,25.000,BH67NBOB00001299887766`;
+    const sample2 = `EMP-1102,Rohan,Sharma,روهان شارما,rohan.sharma@uniglobal.bh,+973 36778899,Indian,Bahrain,910615882,Z7741102,${templateMeta.companyCode},${templateMeta.branchCode},${templateMeta.businessUnitCode},${templateMeta.departmentCode},FrontLine,${templateMeta.jobTitle},${templateMeta.grade},2026-02-01,1150.000,250.000,90.000,50.000,BH11AUBB00018877112233`;
+    const csvContent = `\uFEFF${header}\r\n${sample1}\r\n${sample2}\r\n`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'UniGlobal_Employee_Bulk_Upload_Template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('CSV Template Downloaded', 'Populate the rows in Excel/CSV and upload back here to validate and import.');
+  };
 
   const parseCsvRows = (raw: string): BulkEmployeeImportRow[] => {
-    const lines = raw
+    const cleanRaw = raw.replace(/^\uFEFF/, '');
+    const lines = cleanRaw
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
     if (lines.length <= 1) return [];
+
+    const headers = splitCsvLineRfc4180(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const hasGradeCol = headers.includes('grade') || headers.includes('otherallowancebhd');
+
     return lines.slice(1).map((line, i) => {
-      const cols = line.split(',').map((c) => c.trim());
+      const cols = splitCsvLineRfc4180(line);
+      const getByHeader = (key: string, legacyIdx: number, templatedIdx?: number): string => {
+        const hi = headers.indexOf(key);
+        if (hi >= 0) return cols[hi] ?? '';
+        const fallbackIdx = hasGradeCol && templatedIdx !== undefined ? templatedIdx : legacyIdx;
+        return cols[fallbackIdx] ?? '';
+      };
+
       return {
         rowNumber: i + 2,
-        employeeCode: cols[0] ?? '',
-        firstName: cols[1] ?? '',
-        lastName: cols[2] ?? '',
-        fullNameAr: cols[3] ?? '',
-        email: cols[4] ?? '',
-        mobileNumber: cols[5] ?? '',
-        nationality: cols[6] ?? 'Bahraini',
-        jurisdiction: cols[7] ?? 'Bahrain',
-        cprOrCivilId: cols[8] ?? '',
-        passportNumber: cols[9] ?? '',
-        companyCode: cols[10] ?? '',
-        branchCode: cols[11] ?? '',
-        businessUnitCode: cols[12] ?? '',
-        departmentCode: cols[13] ?? '',
-        functionClass: cols[14] ?? 'FrontLine',
-        jobTitle: cols[15] ?? '',
-        joiningDate: cols[16] ?? '',
-        basicSalaryBhd: Number(cols[17]) || 0,
-        housingAllowanceBhd: Number(cols[18]) || 0,
-        transportAllowanceBhd: Number(cols[19]) || 0,
-        ibanNumber: cols[20] ?? '',
+        employeeCode: getByHeader('employeecode', 0, 0),
+        firstName: getByHeader('firstname', 1, 1),
+        lastName: getByHeader('lastname', 2, 2),
+        fullNameAr: getByHeader('fullnamear', 3, 3),
+        email: getByHeader('email', 4, 4),
+        mobileNumber: getByHeader('mobilenumber', 5, 5),
+        nationality: getByHeader('nationality', 6, 6) || 'Bahraini',
+        jurisdiction: getByHeader('jurisdiction', 7, 7) || 'Bahrain',
+        cprOrCivilId: getByHeader('cprorcivilid', 8, 8),
+        passportNumber: getByHeader('passportnumber', 9, 9),
+        companyCode: getByHeader('companycode', 10, 10),
+        branchCode: getByHeader('branchcode', 11, 11),
+        businessUnitCode: getByHeader('businessunitcode', 12, 12),
+        departmentCode: getByHeader('departmentcode', 13, 13),
+        functionClass: getByHeader('functionclass', 14, 14) || 'FrontLine',
+        jobTitle: getByHeader('jobtitle', 15, 15),
+        grade: getByHeader('grade', -1, 16) || 'G4',
+        joiningDate: getByHeader('joiningdate', 16, 17),
+        basicSalaryBhd: Number(getByHeader('basicsalarybhd', 17, 18)) || 0,
+        housingAllowanceBhd: Number(getByHeader('housingallowancebhd', 18, 19)) || 0,
+        transportAllowanceBhd: Number(getByHeader('transportallowancebhd', 19, 20)) || 0,
+        otherAllowanceBhd: Number(getByHeader('otherallowancebhd', -1, 21)) || 0,
+        ibanNumber: getByHeader('ibannumber', 20, 22),
       };
     });
   };
@@ -1643,6 +2053,15 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
         subtitle="Validates employee spreadsheets row-by-row (CRs, Profit Centres & Branches, Departments, CPR/Civil ID, Salary, IBAN) and generates a downloadable CSV error report before committing valid records."
         extra={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={<Download size={14} />}
+              onClick={downloadCsvTemplate}
+            >
+              Download CSV Template
+            </Button>
             <label className="ug-btn ug-btn-secondary ug-btn-sm" style={{ cursor: 'pointer' }}>
               <Upload size={14} /> Upload CSV File
               <input
@@ -1652,7 +2071,7 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  f.text().then((t) => setCsvText(t));
+                  f.text().then((t) => setCsvText(t.replace(/^\uFEFF/, '')));
                 }}
               />
             </label>
@@ -1737,10 +2156,18 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
 // 4. DOCUMENT EXPIRY / VERSIONING & SELF-SERVICE CHANGE REQUESTS (REQ 3.1.01–07)
 // ============================================================================
 
-export const DocumentsAndSelfServicePage: React.FC<M1SharedProps> = ({ staffId, rawRole }) => {
-  const { formatDate } = useTheme();
+export const DocumentsAndSelfServicePage: React.FC<M1SharedProps> = ({
+  staffId,
+  rawRole,
+  hasServicePortalAccess,
+}) => {
+  const { formatDate, servicePortalAccessMode } = useTheme();
   const toast = useToast();
   const canApprove = rawRole === 'SuperAdmin' || rawRole === 'HRManager';
+  const isPortalBlocked =
+    rawRole === 'Employee' &&
+    servicePortalAccessMode === 'IndividualPermission' &&
+    hasServicePortalAccess === false;
 
   const [docs, setDocs] = useState<EmployeeDocumentItem[]>([]);
   const [employees, setEmployees] = useState<EmployeeMasterItem[]>([]);
@@ -2001,7 +2428,11 @@ export const DocumentsAndSelfServicePage: React.FC<M1SharedProps> = ({ staffId, 
             {
               id: 'ess-tab',
               label: `2. Self-Service Change Requests (${requests.filter((r) => r.status === 'Pending').length} Pending)`,
-              content: (
+              content: isPortalBlocked ? (
+                <Alert variant="warning" title="Employee Service Portal Access Restricted">
+                  Your organization currently uses <strong>Individual Permission</strong> mode for the Employee Service Portal. Ask your SuperAdmin or HR Manager to enable <strong>Allow Employee Service Portal Access</strong> on your account or Employee Master record.
+                </Alert>
+              ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <Button
@@ -2887,6 +3318,386 @@ const OrgUnitsAndClassesManager: React.FC<OrgUnitsAndClassesManagerProps> = ({
 };
 
 // ============================================================================
+// REUSABLE MASTER CONFIGURATIONS MANAGER (NATIONALITIES, JOB TITLES, GRADES, ALLOWANCES)
+// ============================================================================
+
+interface MasterConfigurationsManagerProps {
+  staffId: string;
+  configs: EmployeeMasterConfigurationsBundle;
+  onChanged: () => Promise<void> | void;
+}
+
+const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = ({
+  staffId,
+  configs,
+  onChanged,
+}) => {
+  const toast = useToast();
+
+  // Nationality Modal
+  const [natModal, setNatModal] = useState(false);
+  const [natForm, setNatForm] = useState<Partial<MasterNationalityItem>>({
+    nationalityCode: '',
+    nationalityName: '',
+    nationalityNameAr: '',
+    countryName: '',
+    isGccNational: false,
+    defaultJurisdiction: 'Bahrain',
+    sortOrder: 10,
+    isActive: true,
+  });
+
+  // Job Title Modal
+  const [jtModal, setJtModal] = useState(false);
+  const [jtForm, setJtForm] = useState<Partial<MasterJobTitleItem>>({
+    jobCode: '',
+    jobTitleEn: '',
+    jobTitleAr: '',
+    functionClass: 'FrontLine',
+    defaultGradeCode: 'G4',
+    sortOrder: 10,
+    isActive: true,
+  });
+
+  // Grade Modal
+  const [grModal, setGrModal] = useState(false);
+  const [grForm, setGrForm] = useState<Partial<MasterGradeItem>>({
+    gradeCode: '',
+    gradeName: '',
+    gradeNameAr: '',
+    minBasicBhd: 500,
+    maxBasicBhd: 1500,
+    sortOrder: 10,
+    isActive: true,
+  });
+
+  // Allowance Policy Modal
+  const [alwModal, setAlwModal] = useState(false);
+  const [alwForm, setAlwForm] = useState<Partial<MasterAllowanceItem>>({
+    allowanceCode: '',
+    allowanceName: '',
+    allowanceNameAr: '',
+    category: 'Other',
+    defaultAmountBhd: 50,
+    applicableDuringLeave: true,
+    leavePolicyNote: '',
+    sortOrder: 10,
+    isActive: true,
+  });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <Tabs
+        items={[
+          {
+            id: 'mc-nationalities',
+            label: `1. Nationalities (${configs.nationalities.length})`,
+            content: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: '0.84rem', color: 'var(--ug-muted)' }}>
+                    Master Nationality list linked to Employee Master dropdown &amp; GCC statutory jurisdiction defaults.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      setNatForm({ nationalityCode: '', nationalityName: '', nationalityNameAr: '', countryName: '', isGccNational: false, defaultJurisdiction: 'Bahrain', sortOrder: configs.nationalities.length * 10 + 10, isActive: true });
+                      setNatModal(true);
+                    }}
+                  >
+                    Add Nationality
+                  </Button>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'nationalityCode', header: 'Code', sortable: true },
+                    { key: 'nationalityName', header: 'Nationality', sortable: true },
+                    { key: 'countryName', header: 'Country', sortable: true },
+                    { key: 'defaultJurisdiction', header: 'Default Jurisdiction', sortable: true },
+                    {
+                      key: 'isGccNational',
+                      header: 'GCC Statutory',
+                      render: (r) => <Badge variant={r.isGccNational ? 'success' : 'info'}>{r.isGccNational ? 'GCC National' : 'Expatriate'}</Badge>,
+                    },
+                    {
+                      key: 'isActive',
+                      header: 'Status',
+                      render: (r) => <Badge variant={r.isActive ? 'success' : 'warning'}>{r.isActive ? 'Active' : 'Inactive'}</Badge>,
+                    },
+                  ] as DataColumn<MasterNationalityItem>[]}
+                  data={configs.nationalities}
+                  pageSize={8}
+                  actions={(row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => { setNatForm(row); setNatModal(true); }}>Edit</Button>
+                      <Button type="button" size="sm" variant="danger-ghost" icon={<Trash2 size={13} />} onClick={async () => { await deleteMasterNationalityApi(row.id, staffId); await onChanged(); toast.info('Nationality Deleted', row.nationalityName); }} />
+                    </div>
+                  )}
+                />
+              </div>
+            ),
+          },
+          {
+            id: 'mc-job-titles',
+            label: `2. Job Titles (${configs.jobTitles.length})`,
+            content: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: '0.84rem', color: 'var(--ug-muted)' }}>
+                    Standardized Job Titles (English &amp; Arabic) with optional default Grade mapping.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      setJtForm({ jobCode: `JT-${configs.jobTitles.length + 1}`, jobTitleEn: '', jobTitleAr: '', functionClass: 'FrontLine', defaultGradeCode: 'G4', sortOrder: configs.jobTitles.length * 10 + 10, isActive: true });
+                      setJtModal(true);
+                    }}
+                  >
+                    Add Job Title
+                  </Button>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'jobCode', header: 'Code', sortable: true },
+                    { key: 'jobTitleEn', header: 'Job Title (English)', sortable: true },
+                    { key: 'jobTitleAr', header: 'Job Title (Arabic)' },
+                    { key: 'functionClass', header: 'Class' },
+                    { key: 'defaultGradeCode', header: 'Default Grade', render: (r) => <Badge variant="info">{r.defaultGradeCode || '—'}</Badge> },
+                    { key: 'isActive', header: 'Status', render: (r) => <Badge variant={r.isActive ? 'success' : 'warning'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
+                  ] as DataColumn<MasterJobTitleItem>[]}
+                  data={configs.jobTitles}
+                  pageSize={8}
+                  actions={(row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => { setJtForm(row); setJtModal(true); }}>Edit</Button>
+                      <Button type="button" size="sm" variant="danger-ghost" icon={<Trash2 size={13} />} onClick={async () => { await deleteMasterJobTitleApi(row.id, staffId); await onChanged(); toast.info('Job Title Deleted', row.jobTitleEn); }} />
+                    </div>
+                  )}
+                />
+              </div>
+            ),
+          },
+          {
+            id: 'mc-grades',
+            label: `3. Grades (${configs.grades.length})`,
+            content: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: '0.84rem', color: 'var(--ug-muted)' }}>
+                    Pay &amp; Seniority Grades with salary bands linked to Employee Master.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      setGrForm({ gradeCode: '', gradeName: '', gradeNameAr: '', minBasicBhd: 500, maxBasicBhd: 1500, sortOrder: configs.grades.length * 10 + 10, isActive: true });
+                      setGrModal(true);
+                    }}
+                  >
+                    Add Grade
+                  </Button>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'gradeCode', header: 'Grade Code', sortable: true },
+                    { key: 'gradeName', header: 'Grade Name', sortable: true },
+                    { key: 'gradeNameAr', header: 'Grade Name (Arabic)' },
+                    { key: 'minBasicBhd', header: 'Salary Band (BHD)', render: (r) => `${r.minBasicBhd} – ${r.maxBasicBhd}` },
+                    { key: 'isActive', header: 'Status', render: (r) => <Badge variant={r.isActive ? 'success' : 'warning'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
+                  ] as DataColumn<MasterGradeItem>[]}
+                  data={configs.grades}
+                  pageSize={8}
+                  actions={(row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => { setGrForm(row); setGrModal(true); }}>Edit</Button>
+                      <Button type="button" size="sm" variant="danger-ghost" icon={<Trash2 size={13} />} onClick={async () => { await deleteMasterGradeApi(row.id, staffId); await onChanged(); toast.info('Grade Deleted', row.gradeCode); }} />
+                    </div>
+                  )}
+                />
+              </div>
+            ),
+          },
+          {
+            id: 'mc-allowances',
+            label: `4. Allowances & Leave Policy (${configs.allowances.length})`,
+            content: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: '0.84rem', color: 'var(--ug-muted)' }}>
+                    Configure corporate Allowances and define whether each allowance remains applicable during employee leave periods.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      setAlwForm({ allowanceCode: `ALW-${configs.allowances.length + 1}`, allowanceName: '', allowanceNameAr: '', category: 'Other', defaultAmountBhd: 50, applicableDuringLeave: true, leavePolicyNote: '', sortOrder: configs.allowances.length * 10 + 10, isActive: true });
+                      setAlwModal(true);
+                    }}
+                  >
+                    Add Allowance Policy
+                  </Button>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'allowanceCode', header: 'Code', sortable: true },
+                    { key: 'allowanceName', header: 'Allowance Name', sortable: true },
+                    { key: 'category', header: 'Category', render: (r) => <Badge variant="info">{r.category}</Badge> },
+                    { key: 'defaultAmountBhd', header: 'Default Amount (BHD)', render: (r) => `BHD ${r.defaultAmountBhd}` },
+                    {
+                      key: 'applicableDuringLeave',
+                      header: 'Applicable During Leave',
+                      sortable: true,
+                      render: (r) => (
+                        <Badge variant={r.applicableDuringLeave ? 'success' : 'warning'}>
+                          {r.applicableDuringLeave ? 'Yes — Paid During Leave' : 'No — Suspended During Leave'}
+                        </Badge>
+                      ),
+                    },
+                    { key: 'isActive', header: 'Status', render: (r) => <Badge variant={r.isActive ? 'success' : 'warning'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
+                  ] as DataColumn<MasterAllowanceItem>[]}
+                  data={configs.allowances}
+                  pageSize={8}
+                  actions={(row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => { setAlwForm(row); setAlwModal(true); }}>Edit</Button>
+                      <Button type="button" size="sm" variant="danger-ghost" icon={<Trash2 size={13} />} onClick={async () => { await deleteMasterAllowanceApi(row.id, staffId); await onChanged(); toast.info('Allowance Deleted', row.allowanceName); }} />
+                    </div>
+                  )}
+                />
+              </div>
+            ),
+          },
+        ]}
+      />
+
+      {/* Nationality Modal */}
+      <Modal
+        open={natModal}
+        onClose={() => setNatModal(false)}
+        title={natForm.id ? 'Edit Master Nationality' : 'Add Master Nationality'}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setNatModal(false)}>Cancel</Button>
+            <Button type="button" variant="primary" icon={<Save size={14} />} onClick={async () => {
+              await saveMasterNationalityApi(natForm, staffId);
+              setNatModal(false);
+              await onChanged();
+              toast.success('Nationality Saved', natForm.nationalityName || '');
+            }}>Save</Button>
+          </>
+        }
+      >
+        <div className="ug-grid-2">
+          <TextInput label="Nationality Code" required placeholder="e.g. BH, IN, KW" value={natForm.nationalityCode || ''} onChange={(e) => setNatForm({ ...natForm, nationalityCode: e.target.value.toUpperCase() })} />
+          <TextInput label="Nationality Name" required value={natForm.nationalityName || ''} onChange={(e) => setNatForm({ ...natForm, nationalityName: e.target.value })} />
+          <TextInput label="Country Name" required placeholder="e.g. Bahrain" value={natForm.countryName || ''} onChange={(e) => setNatForm({ ...natForm, countryName: e.target.value })} />
+          <SelectControl label="Default Jurisdiction" searchable={false} clearable={false} options={[{ value: 'Bahrain', label: 'Bahrain' }, { value: 'Kuwait', label: 'Kuwait' }]} value={natForm.defaultJurisdiction || 'Bahrain'} onChange={(v) => setNatForm({ ...natForm, defaultJurisdiction: String(v) })} />
+          <SwitchToggle label="GCC National" checked={Boolean(natForm.isGccNational)} onChange={(c) => setNatForm({ ...natForm, isGccNational: c })} />
+          <SwitchToggle label="Active in Dropdowns" checked={Boolean(natForm.isActive ?? true)} onChange={(c) => setNatForm({ ...natForm, isActive: c })} />
+        </div>
+      </Modal>
+
+      {/* Job Title Modal */}
+      <Modal
+        open={jtModal}
+        onClose={() => setJtModal(false)}
+        title={jtForm.id ? 'Edit Master Job Title' : 'Add Master Job Title'}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setJtModal(false)}>Cancel</Button>
+            <Button type="button" variant="primary" icon={<Save size={14} />} onClick={async () => {
+              await saveMasterJobTitleApi(jtForm, staffId);
+              setJtModal(false);
+              await onChanged();
+              toast.success('Job Title Saved', jtForm.jobTitleEn || '');
+            }}>Save</Button>
+          </>
+        }
+      >
+        <div className="ug-grid-2">
+          <TextInput label="Job Code" required value={jtForm.jobCode || ''} onChange={(e) => setJtForm({ ...jtForm, jobCode: e.target.value.toUpperCase() })} />
+          <TextInput label="Job Title (English)" required value={jtForm.jobTitleEn || ''} onChange={(e) => setJtForm({ ...jtForm, jobTitleEn: e.target.value })} />
+          <TextInput label="Job Title (Arabic)" value={jtForm.jobTitleAr || ''} onChange={(e) => setJtForm({ ...jtForm, jobTitleAr: e.target.value })} />
+          <SelectControl label="Default Grade" searchable clearable={false} options={configs.grades.map((g) => ({ value: g.gradeCode, label: `${g.gradeCode} — ${g.gradeName}` }))} value={jtForm.defaultGradeCode || 'G4'} onChange={(v) => setJtForm({ ...jtForm, defaultGradeCode: String(v) })} />
+          <SwitchToggle label="Active in Dropdowns" checked={Boolean(jtForm.isActive ?? true)} onChange={(c) => setJtForm({ ...jtForm, isActive: c })} />
+        </div>
+      </Modal>
+
+      {/* Grade Modal */}
+      <Modal
+        open={grModal}
+        onClose={() => setGrModal(false)}
+        title={grForm.id ? 'Edit Master Grade' : 'Add Master Grade'}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setGrModal(false)}>Cancel</Button>
+            <Button type="button" variant="primary" icon={<Save size={14} />} onClick={async () => {
+              await saveMasterGradeApi(grForm, staffId);
+              setGrModal(false);
+              await onChanged();
+              toast.success('Grade Saved', grForm.gradeCode || '');
+            }}>Save</Button>
+          </>
+        }
+      >
+        <div className="ug-grid-2">
+          <TextInput label="Grade Code" required value={grForm.gradeCode || ''} onChange={(e) => setGrForm({ ...grForm, gradeCode: e.target.value.toUpperCase() })} />
+          <TextInput label="Grade Name" required value={grForm.gradeName || ''} onChange={(e) => setGrForm({ ...grForm, gradeName: e.target.value })} />
+          <TextInput label="Grade Name (Arabic)" value={grForm.gradeNameAr || ''} onChange={(e) => setGrForm({ ...grForm, gradeNameAr: e.target.value })} />
+          <NumberInput label="Min Basic Salary (BHD)" value={String(grForm.minBasicBhd ?? 0)} onChange={(e) => setGrForm({ ...grForm, minBasicBhd: Number(e.target.value) || 0 })} />
+          <NumberInput label="Max Basic Salary (BHD)" value={String(grForm.maxBasicBhd ?? 0)} onChange={(e) => setGrForm({ ...grForm, maxBasicBhd: Number(e.target.value) || 0 })} />
+          <SwitchToggle label="Active in Dropdowns" checked={Boolean(grForm.isActive ?? true)} onChange={(c) => setGrForm({ ...grForm, isActive: c })} />
+        </div>
+      </Modal>
+
+      {/* Allowance Policy Modal */}
+      <Modal
+        open={alwModal}
+        onClose={() => setAlwModal(false)}
+        title={alwForm.id ? 'Edit Allowance Policy' : 'Add Allowance Policy'}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setAlwModal(false)}>Cancel</Button>
+            <Button type="button" variant="primary" icon={<Save size={14} />} onClick={async () => {
+              await saveMasterAllowanceApi(alwForm, staffId);
+              setAlwModal(false);
+              await onChanged();
+              toast.success('Allowance Policy Saved', alwForm.allowanceName || '');
+            }}>Save</Button>
+          </>
+        }
+      >
+        <div className="ug-grid-2">
+          <TextInput label="Allowance Code" required value={alwForm.allowanceCode || ''} onChange={(e) => setAlwForm({ ...alwForm, allowanceCode: e.target.value.toUpperCase() })} />
+          <TextInput label="Allowance Name (English)" required value={alwForm.allowanceName || ''} onChange={(e) => setAlwForm({ ...alwForm, allowanceName: e.target.value })} />
+          <TextInput label="Allowance Name (Arabic)" value={alwForm.allowanceNameAr || ''} onChange={(e) => setAlwForm({ ...alwForm, allowanceNameAr: e.target.value })} />
+          <SelectControl label="Category" searchable={false} clearable={false} options={[{ value: 'Housing', label: 'Housing' }, { value: 'Transport', label: 'Transport' }, { value: 'Other', label: 'Other' }]} value={alwForm.category || 'Other'} onChange={(v) => setAlwForm({ ...alwForm, category: String(v) })} />
+          <NumberInput label="Default Amount (BHD)" value={String(alwForm.defaultAmountBhd ?? 0)} onChange={(e) => setAlwForm({ ...alwForm, defaultAmountBhd: Number(e.target.value) || 0 })} />
+          <TextInput label="Leave Policy Note" placeholder="e.g. Paid during annual leave" value={alwForm.leavePolicyNote || ''} onChange={(e) => setAlwForm({ ...alwForm, leavePolicyNote: e.target.value })} />
+          <SwitchToggle
+            label="Applicable During Leave Periods"
+            helpText="When ON, employees continue receiving this allowance during paid annual/sick leave."
+            checked={Boolean(alwForm.applicableDuringLeave ?? true)}
+            onChange={(c) => setAlwForm({ ...alwForm, applicableDuringLeave: c })}
+          />
+          <SwitchToggle label="Active in Dropdowns" checked={Boolean(alwForm.isActive ?? true)} onChange={(c) => setAlwForm({ ...alwForm, isActive: c })} />
+        </div>
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================================
 // 5. ORG STRUCTURE (PROFIT CENTRES, CLASSES & DEPARTMENTS) & RBAC MATRIX
 // ============================================================================
 
@@ -2897,20 +3708,28 @@ export const OrgAndRbacGovernancePage: React.FC<M1SharedProps> = ({ staffId }) =
   const [depts, setDepts] = useState<DepartmentItem[]>([]);
   const [funcClasses, setFuncClasses] = useState<FunctionClassItem[]>([]);
   const [rbac, setRbac] = useState<RbacPermissionItem[]>([]);
+  const [masterConfigs, setMasterConfigs] = useState<EmployeeMasterConfigurationsBundle>({
+    nationalities: [],
+    jobTitles: [],
+    grades: [],
+    allowances: [],
+  });
 
   const loadAll = async () => {
-    const [bRes, cRes, dRes, fcRes, rRes] = await Promise.all([
+    const [bRes, cRes, dRes, fcRes, rRes, mcRes] = await Promise.all([
       fetchBusinessUnitsApi(),
       fetchCompaniesList(),
       fetchDepartmentsApi(),
       fetchFunctionClassesApi(),
       fetchRbacMatrixApi(),
+      fetchMasterConfigurationsApi(),
     ]);
     setBus(bRes);
     setCompanies(cRes);
     setDepts(dRes);
     setFuncClasses(fcRes);
     setRbac(rRes);
+    setMasterConfigs(mcRes);
   };
 
   useEffect(() => {
@@ -3043,6 +3862,17 @@ export const OrgAndRbacGovernancePage: React.FC<M1SharedProps> = ({ staffId }) =
                     </table>
                   </div>
                 </div>
+              ),
+            },
+            {
+              id: 'org-master-configs-tab',
+              label: '3. Employee Master Configurations (Nationalities, Job Titles, Grades & Allowances)',
+              content: (
+                <MasterConfigurationsManager
+                  staffId={staffId}
+                  configs={masterConfigs}
+                  onChanged={loadAll}
+                />
               ),
             },
           ]}

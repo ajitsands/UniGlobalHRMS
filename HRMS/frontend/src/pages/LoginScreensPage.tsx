@@ -60,6 +60,8 @@ export interface AuthenticatedSession {
   role: UserRole;
   rawRole: string;
   canCustomizeTheme: boolean;
+  hasServicePortalAccess?: boolean;
+  servicePortalAccessMode?: string;
   preferredColorHex?: string | null;
   defaultBranchId?: number | null;
   branchId: number;
@@ -286,7 +288,7 @@ export const BranchSelectionScreen: React.FC<BranchSelectionScreenProps> = ({
           gap: 12,
         }}
       >
-        <PromptLogo variant="color" height={34} />
+        <PromptLogo variant="color" height={34} surface="login" />
         <button
           type="button"
           onClick={onCancelSignOut}
@@ -666,6 +668,8 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
       role: mappedUiRole,
       rawRole: authUser.role,
       canCustomizeTheme: authUser.canCustomizeTheme,
+      hasServicePortalAccess: authUser.hasServicePortalAccess ?? true,
+      servicePortalAccessMode: authUser.servicePortalAccessMode,
       preferredColorHex: authUser.preferredColorHex,
       defaultBranchId: authUser.preferredBranchId ?? null,
       branchId: selectedBranch.branchId,
@@ -924,7 +928,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
               gap: 10,
             }}
           >
-            <PromptLogo variant="white" height={40} badgeText="HRMS" />
+            <PromptLogo variant="white" height={40} badgeText="HRMS" surface="login" />
 
             <span
               className="ug-login-desktop-only"

@@ -482,7 +482,240 @@ using (var scope = app.Services.CreateScope())
             IF COL_LENGTH(N'dbo.EmployeeDocuments', N'FileSizeBytes') IS NULL
                 ALTER TABLE dbo.EmployeeDocuments ADD FileSizeBytes BIGINT NOT NULL CONSTRAINT DF_EmpDoc_Size DEFAULT(0);
             IF COL_LENGTH(N'dbo.EmployeeDocuments', N'FileDataBase64') IS NULL
-                ALTER TABLE dbo.EmployeeDocuments ADD FileDataBase64 NVARCHAR(MAX) NULL;");
+                ALTER TABLE dbo.EmployeeDocuments ADD FileDataBase64 NVARCHAR(MAX) NULL;
+
+            -- Idempotent Schema Upgrades: Company Logo, Service Portal Access & Employee Master Configs
+            IF COL_LENGTH(N'dbo.AppUiSettings', N'CompanyLogoBase64') IS NULL
+                ALTER TABLE dbo.AppUiSettings ADD CompanyLogoBase64 NVARCHAR(MAX) NULL;
+            IF COL_LENGTH(N'dbo.AppUiSettings', N'CompanyLogoFileName') IS NULL
+                ALTER TABLE dbo.AppUiSettings ADD CompanyLogoFileName NVARCHAR(160) NULL;
+            IF COL_LENGTH(N'dbo.AppUiSettings', N'CompanyLogoScope') IS NULL
+                ALTER TABLE dbo.AppUiSettings ADD CompanyLogoScope NVARCHAR(40) NOT NULL CONSTRAINT DF_AppUiSettings_LogoScope DEFAULT(N'InnerOnly');
+            IF COL_LENGTH(N'dbo.AppUiSettings', N'ServicePortalAccessMode') IS NULL
+                ALTER TABLE dbo.AppUiSettings ADD ServicePortalAccessMode NVARCHAR(40) NOT NULL CONSTRAINT DF_AppUiSettings_PortalMode DEFAULT(N'AllByDefault');
+
+            IF COL_LENGTH(N'dbo.AppUsers', N'HasServicePortalAccess') IS NULL
+                ALTER TABLE dbo.AppUsers ADD HasServicePortalAccess BIT NOT NULL CONSTRAINT DF_AppUsers_PortalAccess DEFAULT(1);
+            IF COL_LENGTH(N'dbo.Employees', N'HasServicePortalAccess') IS NULL
+                ALTER TABLE dbo.Employees ADD HasServicePortalAccess BIT NOT NULL CONSTRAINT DF_Employees_PortalAccess DEFAULT(1);
+
+            IF OBJECT_ID(N'dbo.MasterNationalities', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.MasterNationalities (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    NationalityCode NVARCHAR(20) NOT NULL,
+                    NationalityName NVARCHAR(100) NOT NULL,
+                    NationalityNameAr NVARCHAR(100) NOT NULL CONSTRAINT DF_MstNat_Ar DEFAULT(N''),
+                    CountryName NVARCHAR(120) NOT NULL CONSTRAINT DF_MstNat_Country DEFAULT(N''),
+                    IsGccNational BIT NOT NULL CONSTRAINT DF_MstNat_Gcc DEFAULT(0),
+                    DefaultJurisdiction NVARCHAR(30) NOT NULL CONSTRAINT DF_MstNat_Jur DEFAULT(N'Bahrain'),
+                    SortOrder INT NOT NULL CONSTRAINT DF_MstNat_Sort DEFAULT(10),
+                    IsActive BIT NOT NULL CONSTRAINT DF_MstNat_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_MasterNationalities_Code ON dbo.MasterNationalities(NationalityCode);
+            END
+
+            IF OBJECT_ID(N'dbo.MasterJobTitles', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.MasterJobTitles (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    JobCode NVARCHAR(40) NOT NULL,
+                    JobTitleEn NVARCHAR(140) NOT NULL,
+                    JobTitleAr NVARCHAR(140) NOT NULL CONSTRAINT DF_MstJob_Ar DEFAULT(N''),
+                    FunctionClass NVARCHAR(40) NOT NULL CONSTRAINT DF_MstJob_Func DEFAULT(N'FrontLine'),
+                    DefaultGradeCode NVARCHAR(20) NOT NULL CONSTRAINT DF_MstJob_Grade DEFAULT(N'G4'),
+                    SortOrder INT NOT NULL CONSTRAINT DF_MstJob_Sort DEFAULT(10),
+                    IsActive BIT NOT NULL CONSTRAINT DF_MstJob_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_MasterJobTitles_Code ON dbo.MasterJobTitles(JobCode);
+            END
+
+            IF OBJECT_ID(N'dbo.MasterGrades', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.MasterGrades (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    GradeCode NVARCHAR(20) NOT NULL,
+                    GradeName NVARCHAR(100) NOT NULL,
+                    GradeNameAr NVARCHAR(100) NOT NULL CONSTRAINT DF_MstGrd_Ar DEFAULT(N''),
+                    MinBasicBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_MstGrd_Min DEFAULT(0),
+                    MaxBasicBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_MstGrd_Max DEFAULT(0),
+                    SortOrder INT NOT NULL CONSTRAINT DF_MstGrd_Sort DEFAULT(10),
+                    IsActive BIT NOT NULL CONSTRAINT DF_MstGrd_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_MasterGrades_Code ON dbo.MasterGrades(GradeCode);
+            END
+
+            IF OBJECT_ID(N'dbo.MasterAllowances', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.MasterAllowances (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    AllowanceCode NVARCHAR(40) NOT NULL,
+                    AllowanceName NVARCHAR(120) NOT NULL,
+                    AllowanceNameAr NVARCHAR(120) NOT NULL CONSTRAINT DF_MstAlw_Ar DEFAULT(N''),
+                    Category NVARCHAR(30) NOT NULL CONSTRAINT DF_MstAlw_Cat DEFAULT(N'Other'),
+                    DefaultAmountBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_MstAlw_DefAmt DEFAULT(0),
+                    ApplicableDuringLeave BIT NOT NULL CONSTRAINT DF_MstAlw_Leave DEFAULT(1),
+                    LeavePolicyNote NVARCHAR(200) NOT NULL CONSTRAINT DF_MstAlw_Note DEFAULT(N''),
+                    SortOrder INT NOT NULL CONSTRAINT DF_MstAlw_Sort DEFAULT(10),
+                    IsActive BIT NOT NULL CONSTRAINT DF_MstAlw_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_MasterAllowances_Code ON dbo.MasterAllowances(AllowanceCode);
+            END
+
+            IF OBJECT_ID(N'dbo.EmployeeAllowanceItems', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.EmployeeAllowanceItems (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    EmployeeId INT NOT NULL,
+                    MasterAllowanceId INT NOT NULL,
+                    AllowanceCode NVARCHAR(40) NOT NULL CONSTRAINT DF_EmpAlw_Code DEFAULT(N''),
+                    AllowanceName NVARCHAR(120) NOT NULL CONSTRAINT DF_EmpAlw_Name DEFAULT(N''),
+                    Category NVARCHAR(30) NOT NULL CONSTRAINT DF_EmpAlw_Cat DEFAULT(N'Other'),
+                    AmountBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_EmpAlw_Amt DEFAULT(0),
+                    ApplicableDuringLeave BIT NOT NULL CONSTRAINT DF_EmpAlw_Leave DEFAULT(1)
+                );
+                CREATE INDEX IX_EmployeeAllowanceItems_EmpId ON dbo.EmployeeAllowanceItems(EmployeeId);
+            END
+
+            -- Predefined Dashboard Views (dash_view_*) & Stored Procedures (dash_sp_*)
+            EXEC(N'
+                CREATE OR ALTER VIEW dbo.dash_view_ActiveEmployeesByNationality AS
+                SELECT
+                    Nationality AS Label,
+                    COUNT(*) AS [Value],
+                    SUM(CAST(IsGccNational AS INT)) AS GccCount,
+                    ROUND(SUM(BasicSalaryBhd + HousingAllowanceBhd + TransportAllowanceBhd + OtherAllowanceBhd), 3) AS TotalGrossBhd
+                FROM dbo.Employees
+                WHERE EmploymentStatus <> N''Exited''
+                GROUP BY Nationality
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER VIEW dbo.dash_view_HeadcountByGrade AS
+                SELECT
+                    ISNULL(NULLIF(Grade, N''''), N''Unassigned'') AS Label,
+                    COUNT(*) AS [Value],
+                    ROUND(AVG(BasicSalaryBhd), 3) AS AvgBasicBhd
+                FROM dbo.Employees
+                WHERE EmploymentStatus <> N''Exited''
+                GROUP BY Grade
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER VIEW dbo.dash_view_MonthlyAllowanceBreakdown AS
+                SELECT N''Housing'' AS Label, ROUND(ISNULL(SUM(HousingAllowanceBhd), 0), 3) AS [Value]
+                FROM dbo.Employees WHERE EmploymentStatus <> N''Exited''
+                UNION ALL
+                SELECT N''Transport'' AS Label, ROUND(ISNULL(SUM(TransportAllowanceBhd), 0), 3) AS [Value]
+                FROM dbo.Employees WHERE EmploymentStatus <> N''Exited''
+                UNION ALL
+                SELECT N''Other Fixed'' AS Label, ROUND(ISNULL(SUM(OtherAllowanceBhd), 0), 3) AS [Value]
+                FROM dbo.Employees WHERE EmploymentStatus <> N''Exited''
+                UNION ALL
+                SELECT N''LMRA Expat Fees'' AS Label, ROUND(ISNULL(SUM(LmraMonthlyFeeBhd), 0), 3) AS [Value]
+                FROM dbo.Employees WHERE EmploymentStatus <> N''Exited''
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER VIEW dbo.dash_view_ExpiringDocumentsSummary AS
+                SELECT
+                    DocumentType AS Label,
+                    COUNT(*) AS [Value]
+                FROM dbo.EmployeeDocuments
+                WHERE IsCurrentVersion = 1
+                  AND ExpiryDate <= DATEADD(DAY, AlertLeadDays, GETUTCDATE())
+                GROUP BY DocumentType
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER PROCEDURE dbo.dash_sp_ActiveWorkforceSummary
+                    @CompanyId INT = NULL,
+                    @BranchId INT = NULL,
+                    @BusinessUnitId INT = NULL
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT
+                        COUNT(*) AS [Value],
+                        CONCAT(
+                            SUM(CASE WHEN Jurisdiction = N''Bahrain'' THEN 1 ELSE 0 END), N'' Bahrain • '',
+                            SUM(CASE WHEN Jurisdiction = N''Kuwait'' THEN 1 ELSE 0 END), N'' Kuwait • '',
+                            SUM(CASE WHEN IsGccNational = 1 THEN 1 ELSE 0 END), N'' GCC''
+                        ) AS TrendText
+                    FROM dbo.Employees
+                    WHERE EmploymentStatus <> N''Exited''
+                      AND (@CompanyId IS NULL OR CompanyId = @CompanyId)
+                      AND (@BranchId IS NULL OR BranchId = @BranchId)
+                      AND (@BusinessUnitId IS NULL OR BusinessUnitId = @BusinessUnitId);
+                END
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER PROCEDURE dbo.dash_sp_PayrollAndCostOverview
+                    @CompanyId INT = NULL,
+                    @BranchId INT = NULL,
+                    @BusinessUnitId INT = NULL
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT
+                        ROUND(ISNULL(SUM(BasicSalaryBhd + HousingAllowanceBhd + TransportAllowanceBhd + OtherAllowanceBhd), 0), 3) AS [Value],
+                        CONCAT(N''Active Staff: '', COUNT(*), N'' • Avg Gross: '', FORMAT(ISNULL(AVG(BasicSalaryBhd + HousingAllowanceBhd + TransportAllowanceBhd + OtherAllowanceBhd), 0), N''N3''), N'' BHD'') AS TrendText
+                    FROM dbo.Employees
+                    WHERE EmploymentStatus <> N''Exited''
+                      AND (@CompanyId IS NULL OR CompanyId = @CompanyId)
+                      AND (@BranchId IS NULL OR BranchId = @BranchId)
+                      AND (@BusinessUnitId IS NULL OR BusinessUnitId = @BusinessUnitId);
+                END
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER PROCEDURE dbo.dash_sp_DocumentComplianceAlerts
+                    @CompanyId INT = NULL,
+                    @BranchId INT = NULL,
+                    @BusinessUnitId INT = NULL
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT
+                        COUNT(*) AS [Value],
+                        CONCAT(
+                            SUM(CASE WHEN d.ExpiryDate < CAST(GETUTCDATE() AS DATE) THEN 1 ELSE 0 END), N'' Expired • '',
+                            SUM(CASE WHEN d.ExpiryDate >= CAST(GETUTCDATE() AS DATE) THEN 1 ELSE 0 END), N'' Expiring Soon''
+                        ) AS TrendText
+                    FROM dbo.EmployeeDocuments d
+                    INNER JOIN dbo.Employees e ON e.Id = d.EmployeeId
+                    WHERE d.IsCurrentVersion = 1
+                      AND e.EmploymentStatus <> N''Exited''
+                      AND d.ExpiryDate <= DATEADD(DAY, d.AlertLeadDays, CAST(GETUTCDATE() AS DATE))
+                      AND (@CompanyId IS NULL OR e.CompanyId = @CompanyId)
+                      AND (@BranchId IS NULL OR e.BranchId = @BranchId)
+                      AND (@BusinessUnitId IS NULL OR e.BusinessUnitId = @BusinessUnitId);
+                END
+            ');
+
+            EXEC(N'
+                CREATE OR ALTER PROCEDURE dbo.dash_sp_HeadcountByBusinessUnit
+                    @CompanyId INT = NULL,
+                    @BranchId INT = NULL,
+                    @BusinessUnitId INT = NULL
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT
+                        bu.UnitCode + N'' — '' + bu.UnitName AS Label,
+                        COUNT(e.Id) AS [Value]
+                    FROM dbo.BusinessUnits bu
+                    LEFT JOIN dbo.Employees e ON e.BusinessUnitId = bu.Id
+                        AND e.EmploymentStatus <> N''Exited''
+                        AND (@CompanyId IS NULL OR e.CompanyId = @CompanyId)
+                        AND (@BranchId IS NULL OR e.BranchId = @BranchId)
+                    WHERE bu.IsActive = 1
+                      AND (@BusinessUnitId IS NULL OR bu.Id = @BusinessUnitId)
+                    GROUP BY bu.Id, bu.UnitCode, bu.UnitName
+                    ORDER BY bu.Id;
+                END
+            ');");
 
         var authCfg = scope.ServiceProvider.GetRequiredService<ISystemAuthConfigService>();
         await authCfg.EnsureSeededAsync();

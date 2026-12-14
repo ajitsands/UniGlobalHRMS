@@ -52,6 +52,34 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-330',
+    version: '3.3.0',
+    type: 'Minor',
+    revision: 1,
+    title: 'Dynamic SQL Dashboard KPIs (dash_sp/dash_view), Portal Policy, Company Logo, Bulk CSV Template & Master Configs',
+    completionDate: '2026-12-14',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Made the Release Timeline panel internally scrollable (maxHeight 520px). Added SuperAdmin Service Portal Access Policy (All Employees by Default vs Individual Permission) with per-user & employee toggles enforced on login and ESS. Added Custom SQL Dashboard KPI/Graph Studio support for dbo.dash_sp* stored procedures and dbo.dash_view* views with live SQL Server preview. Implemented downloadable Employee Bulk Upload CSV Template and RFC-4180 CSV parser. Added SuperAdmin Company Logo Configuration (Inner Pages Only vs Both Inner & Login Pages). Integrated Employee Master dropdowns with Master Configurations (Nationalities, Job Titles, Grades, and Allowances with Applicable During Leave period rules).',
+    tags: [
+      'Scrollable Timeline',
+      'Service Portal Policy',
+      'dash_sp / dash_view KPIs',
+      'CSV Bulk Template',
+      'Company Logo Scope',
+      'Master Configs & Leave Allowances',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-14',
+        note: 'Delivered scrollable Timeline, Portal Access policy, dash_sp/dash_view Dashboard KPIs, CSV bulk template, SuperAdmin Company Logo scope, and Master Configuration tables with Leave Period Allowance policies',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
     id: 'rel-320',
     version: '3.2.0',
     type: 'Minor',
@@ -854,12 +882,13 @@ export const ReleaseTimelinePage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Interactive Timeline View */}
+      {/* Interactive Scrollable Timeline View */}
       <Timeline
         title="Release & Development Process Timeline"
-        helpText="Filter by Major, Minor, Patch, or Other releases and toggle between Vertical and Horizontal timeline layouts."
+        helpText="Filter by Major, Minor, Patch, or Other releases and toggle between Vertical and Horizontal timeline layouts. Scroll inside this panel to view full history."
         events={timelineEvents}
         defaultOrientation="vertical"
+        maxBodyHeight={520}
       />
 
       {/* Structured Release & Revision Table */}

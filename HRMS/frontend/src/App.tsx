@@ -956,7 +956,11 @@ const AppContent: React.FC = () => {
         ) : resolvedTargetModule === 'emp-bulk-import' ? (
           <BulkEmployeeImportValidatorPage staffId={authSession.userId} rawRole={authSession.rawRole} />
         ) : resolvedTargetModule === 'emp-documents' ? (
-          <DocumentsAndSelfServicePage staffId={authSession.userId} rawRole={authSession.rawRole} />
+          <DocumentsAndSelfServicePage
+            staffId={authSession.userId}
+            rawRole={authSession.rawRole}
+            hasServicePortalAccess={authSession.hasServicePortalAccess}
+          />
         ) : resolvedTargetModule === 'org-rbac' ? (
           <OrgAndRbacGovernancePage staffId={authSession.userId} rawRole={authSession.rawRole} />
         ) : resolvedTargetModule === 'menu-builder' ? (

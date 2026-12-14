@@ -339,7 +339,15 @@ interface ThemeContextValue {
   dbConnected: boolean;
   lastSavedBy: string;
   lastSavedAtUtc: string;
-  saveGlobalSettingsToDb: (menuOrder?: string[]) => Promise<boolean>;
+  saveGlobalSettingsToDb: (menuOrder?: string[], overrides?: Partial<GlobalUiSettingsPayload>) => Promise<boolean>;
+  companyLogoBase64: string | null;
+  setCompanyLogoBase64: (v: string | null) => void;
+  companyLogoFileName: string;
+  setCompanyLogoFileName: (v: string) => void;
+  companyLogoScope: 'InnerOnly' | 'BothInnerAndLogin';
+  setCompanyLogoScope: (v: 'InnerOnly' | 'BothInnerAndLogin') => void;
+  servicePortalAccessMode: 'AllByDefault' | 'IndividualPermission';
+  setServicePortalAccessMode: (v: 'AllByDefault' | 'IndividualPermission') => void;
   systemDefaults: Record<string, SystemDefaultValueItem>;
   liveSystemCounts: LiveSystemCounts;
   getDefaultText: (key: string, fallback?: string) => string;
@@ -541,6 +549,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [dbConnected, setDbConnected] = useState<boolean>(false);
   const [lastSavedBy, setLastSavedBy] = useState<string>('');
   const [lastSavedAtUtc, setLastSavedAtUtc] = useState<string>('');
+  const [companyLogoBase64, setCompanyLogoBase64] = useState<string | null>(null);
+  const [companyLogoFileName, setCompanyLogoFileName] = useState<string>('');
+  const [companyLogoScope, setCompanyLogoScope] = useState<'InnerOnly' | 'BothInnerAndLogin'>('InnerOnly');
+  const [servicePortalAccessMode, setServicePortalAccessMode] = useState<'AllByDefault' | 'IndividualPermission'>('AllByDefault');
   const [systemDefaults, setSystemDefaults] = useState<Record<string, SystemDefaultValueItem>>({});
   const [liveSystemCounts, setLiveSystemCounts] = useState<LiveSystemCounts>({
     activeCompanies: 0,
@@ -554,6 +566,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!cfg) return;
     setSystemDefaults(cfg.defaults || {});
     if (cfg.counts) setLiveSystemCounts(cfg.counts);
+    if (cfg.companyLogoScope === 'InnerOnly' || cfg.companyLogoScope === 'BothInnerAndLogin') {
+      setCompanyLogoScope(cfg.companyLogoScope);
+    }
+    if (cfg.companyLogoBase64 !== undefined) {
+      setCompanyLogoBase64(cfg.companyLogoBase64 || null);
+    }
+    if (cfg.servicePortalAccessMode === 'AllByDefault' || cfg.servicePortalAccessMode === 'IndividualPermission') {
+      setServicePortalAccessMode(cfg.servicePortalAccessMode);
+    }
   }, []);
 
   useEffect(() => {
@@ -663,6 +684,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (typeof remote.showCurrencyCode === 'boolean') setShowCurrencyCode(remote.showCurrencyCode);
       if (typeof remote.showCurrencyOnTotals === 'boolean') setShowCurrencyOnTotals(remote.showCurrencyOnTotals);
       if (remote.timeZoneId) setTimeZone(remote.timeZoneId as GulfTimeZoneId);
+      if (remote.companyLogoBase64 !== undefined) setCompanyLogoBase64(remote.companyLogoBase64 || null);
+      if (remote.companyLogoFileName !== undefined) setCompanyLogoFileName(remote.companyLogoFileName || '');
+      if (remote.companyLogoScope === 'InnerOnly' || remote.companyLogoScope === 'BothInnerAndLogin') {
+        setCompanyLogoScope(remote.companyLogoScope);
+      }
+      if (remote.servicePortalAccessMode === 'AllByDefault' || remote.servicePortalAccessMode === 'IndividualPermission') {
+        setServicePortalAccessMode(remote.servicePortalAccessMode);
+      }
       setLastSavedBy(remote.updatedBy ?? 'SuperAdmin');
       setLastSavedAtUtc(remote.updatedAtUtc ?? '');
     });
@@ -671,7 +700,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
-  const saveGlobalSettingsToDb = async (menuOrder?: string[]): Promise<boolean> => {
+  const saveGlobalSettingsToDb = async (
+    menuOrder?: string[],
+    overrides?: Partial<GlobalUiSettingsPayload>
+  ): Promise<boolean> => {
     setIsSavingToDb(true);
     try {
       const payload: GlobalUiSettingsPayload = {
@@ -710,9 +742,21 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         showCurrencyCode,
         showCurrencyOnTotals,
         timeZoneId: timeZone,
+        companyLogoBase64: overrides?.companyLogoBase64 !== undefined ? overrides.companyLogoBase64 : companyLogoBase64,
+        companyLogoFileName: overrides?.companyLogoFileName !== undefined ? overrides.companyLogoFileName : companyLogoFileName,
+        companyLogoScope: overrides?.companyLogoScope ?? companyLogoScope,
+        servicePortalAccessMode: overrides?.servicePortalAccessMode ?? servicePortalAccessMode,
       };
       const saved = await saveGlobalUiSettings(payload, 'SuperAdmin', userRole);
       setDbConnected(true);
+      if (saved.companyLogoBase64 !== undefined) setCompanyLogoBase64(saved.companyLogoBase64 || null);
+      if (saved.companyLogoFileName !== undefined) setCompanyLogoFileName(saved.companyLogoFileName || '');
+      if (saved.companyLogoScope === 'InnerOnly' || saved.companyLogoScope === 'BothInnerAndLogin') {
+        setCompanyLogoScope(saved.companyLogoScope);
+      }
+      if (saved.servicePortalAccessMode === 'AllByDefault' || saved.servicePortalAccessMode === 'IndividualPermission') {
+        setServicePortalAccessMode(saved.servicePortalAccessMode);
+      }
       setLastSavedBy(saved.updatedBy ?? 'SuperAdmin');
       setLastSavedAtUtc(saved.updatedAtUtc ?? new Date().toISOString());
       return true;
@@ -1076,6 +1120,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lastSavedBy,
         lastSavedAtUtc,
         saveGlobalSettingsToDb,
+        companyLogoBase64,
+        setCompanyLogoBase64,
+        companyLogoFileName,
+        setCompanyLogoFileName,
+        companyLogoScope,
+        setCompanyLogoScope,
+        servicePortalAccessMode,
+        setServicePortalAccessMode,
         systemDefaults,
         liveSystemCounts,
         getDefaultText,

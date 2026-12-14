@@ -22,6 +22,7 @@ export interface TimelineProps {
   defaultOrientation?: 'vertical' | 'horizontal';
   showFilter?: boolean;
   showOrientationToggle?: boolean;
+  maxBodyHeight?: number | string;
 }
 
 const TONE_COLOR: Record<TimelineTone, string> = {
@@ -39,6 +40,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   defaultOrientation = 'vertical',
   showFilter = true,
   showOrientationToggle = true,
+  maxBodyHeight,
 }) => {
   const [orientation, setOrientation] = useState<'vertical' | 'horizontal'>(defaultOrientation);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -110,7 +112,18 @@ export const Timeline: React.FC<TimelineProps> = ({
         </div>
       </div>
 
-      <div className="ug-card-body">
+      <div
+        className="ug-card-body"
+        style={
+          maxBodyHeight
+            ? {
+                maxHeight: maxBodyHeight,
+                overflowY: 'auto',
+                paddingInlineEnd: 14,
+              }
+            : undefined
+        }
+      >
         {filtered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 20, color: 'var(--ug-muted)' }}>
             No timeline events found.

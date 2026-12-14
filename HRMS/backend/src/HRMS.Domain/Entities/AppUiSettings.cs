@@ -58,6 +58,14 @@ public class AppUiSettings
     public bool ShowCurrencyOnTotals { get; set; } = true;
     public string TimeZoneId { get; set; } = "Asia/Bahrain";
 
+    // Corporate Company Logo Configuration (SuperAdmin Only: InnerOnly | BothInnerAndLogin)
+    public string? CompanyLogoBase64 { get; set; }
+    public string? CompanyLogoFileName { get; set; }
+    public string CompanyLogoScope { get; set; } = "InnerOnly"; // InnerOnly | BothInnerAndLogin
+
+    // Employee Service Portal Access Policy (AllByDefault | IndividualPermission)
+    public string ServicePortalAccessMode { get; set; } = "AllByDefault";
+
     public string UpdatedBy { get; set; } = "SuperAdmin";
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }

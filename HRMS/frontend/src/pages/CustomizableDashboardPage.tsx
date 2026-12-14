@@ -14,12 +14,14 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  Database,
   GripVertical,
   LayoutGrid,
   LineChart,
   Pencil,
   PieChart,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Table as TableIcon,
@@ -29,9 +31,13 @@ import {
   BusinessUnitItem,
   ChartSeriesPoint,
   DashboardBlockItem,
+  DashboardDbObjectItem,
+  DashboardDbSourcePreview,
   deleteDashboardWidgetApi,
   fetchBusinessUnitsApi,
+  fetchDashboardDbObjectsApi,
   fetchResolvedDashboardApi,
+  previewDashboardDbObjectApi,
   resetUserDashboardLayoutApi,
   saveDashboardWidgetApi,
   saveUserDashboardLayoutApi,
@@ -109,6 +115,10 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
 
   const [blocks, setBlocks] = useState<DashboardBlockItem[]>([]);
   const [businessUnits, setBusinessUnits] = useState<BusinessUnitItem[]>([]);
+  const [dbObjects, setDbObjects] = useState<DashboardDbObjectItem[]>([]);
+  const [dbPreview, setDbPreview] = useState<DashboardDbSourcePreview | null>(null);
+  const [loadingDbPreview, setLoadingDbPreview] = useState<boolean>(false);
+  const [dbPreviewError, setDbPreviewError] = useState<string>('');
   const [scopeFilter, setScopeFilter] = useState<'branch' | 'company' | 'all'>('branch');
   const [selectedBuId, setSelectedBuId] = useState<string>('');
   const [rearrangeMode, setRearrangeMode] = useState<boolean>(false);
@@ -152,7 +162,49 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
     fetchBusinessUnitsApi()
       .then((list) => setBusinessUnits(list.filter((b) => b.isActive)))
       .catch(() => {});
-  }, []);
+    if (canManageWidgets) {
+      fetchDashboardDbObjectsApi()
+        .then((list) => setDbObjects(list))
+        .catch(() => {});
+    }
+  }, [canManageWidgets]);
+
+  const runDbSourcePreview = async (sourceKey: string) => {
+    if (!sourceKey.startsWith('DB_SP:') && !sourceKey.startsWith('DB_VIEW:')) {
+      setDbPreview(null);
+      setDbPreviewError('');
+      return;
+    }
+    setLoadingDbPreview(true);
+    setDbPreviewError('');
+    try {
+      const effectiveBranchId = scopeFilter === 'branch' ? branchId ?? null : null;
+      const effectiveCompanyId =
+        scopeFilter === 'branch' || scopeFilter === 'company' ? companyId ?? null : null;
+      const effectiveBuId = selectedBuId ? Number(selectedBuId) : null;
+      const res = await previewDashboardDbObjectApi(sourceKey, {
+        companyId: effectiveCompanyId,
+        branchId: effectiveBranchId,
+        businessUnitId: effectiveBuId,
+        role: rawRole,
+      });
+      setDbPreview(res);
+    } catch (err) {
+      setDbPreview(null);
+      setDbPreviewError(err instanceof Error ? err.message : 'Unable to execute database object.');
+    } finally {
+      setLoadingDbPreview(false);
+    }
+  };
+
+  useEffect(() => {
+    if (studioOpen && (wSource.startsWith('DB_SP:') || wSource.startsWith('DB_VIEW:'))) {
+      runDbSourcePreview(wSource);
+    } else {
+      setDbPreview(null);
+      setDbPreviewError('');
+    }
+  }, [studioOpen, wSource]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadDashboard = async () => {
     try {
@@ -1049,14 +1101,97 @@ export const CustomizableDashboardPage: React.FC<CustomizableDashboardPageProps>
             />
 
             <SelectControl
-              label="Data Source (Live SQL Server Data or Custom)"
+              label="Data Source (Built-In Live, dash_sp / dash_view, or Custom)"
               searchable
               clearable={false}
-              options={wKind === 'kpi' ? KPI_SOURCE_OPTIONS : CHART_SOURCE_OPTIONS}
+              options={[
+                ...(wKind === 'kpi' ? KPI_SOURCE_OPTIONS : CHART_SOURCE_OPTIONS),
+                ...dbObjects.map((o) => ({
+                  value: o.sourceKey,
+                  label: `${o.objectType === 'StoredProcedure' ? 'SP (dash_sp)' : 'View (dash_view)'}: ${o.objectName}${
+                    o.parameters?.length ? ` (${o.parameters.length} params)` : ''
+                  }`,
+                })),
+              ]}
               value={wSource}
-              onChange={(val) => setWSource(String(val))}
+              onChange={(val) => {
+                const nextSource = String(val);
+                setWSource(nextSource);
+                if (!wTitleEn.trim() && (nextSource.startsWith('DB_SP:') || nextSource.startsWith('DB_VIEW:'))) {
+                  const matched = dbObjects.find((o) => o.sourceKey === nextSource);
+                  if (matched) setWTitleEn(matched.displayLabel);
+                }
+              }}
             />
           </div>
+
+          {(wSource.startsWith('DB_SP:') || wSource.startsWith('DB_VIEW:')) && (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 10,
+                background: 'var(--ug-surface-alt)',
+                border: '1px solid var(--ug-border-strong)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.84rem', fontWeight: 700, color: 'var(--ug-primary)' }}>
+                  <Database size={15} />
+                  <span>
+                    SQL Server Live Source: <code>{wSource.replace(/^DB_(SP|VIEW):/, '')}</code>
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  icon={<RefreshCw size={13} />}
+                  disabled={loadingDbPreview}
+                  onClick={() => runDbSourcePreview(wSource)}
+                >
+                  {loadingDbPreview ? 'Testing Query...' : 'Test & Preview Result'}
+                </Button>
+              </div>
+
+              {dbPreviewError ? (
+                <div style={{ fontSize: '0.8rem', color: 'var(--ug-danger)' }}>{dbPreviewError}</div>
+              ) : dbPreview ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Badge variant="success">{wSource.startsWith('DB_SP:') ? 'Stored Procedure' : 'Database View'}</Badge>
+                    <Badge variant="info">{dbPreview.rowCount} Point(s)</Badge>
+                    {dbPreview.kpiTrendText ? (
+                      <span style={{ color: 'var(--ug-muted)' }}>{dbPreview.kpiTrendText}</span>
+                    ) : null}
+                  </div>
+                  {wKind === 'kpi' ? (
+                    <div style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--ug-surface)', border: '1px solid var(--ug-border)' }}>
+                      KPI Value Preview: <strong>{dbPreview.kpiFormattedValue}</strong>
+                      {dbPreview.kpiTrendText ? <span style={{ color: 'var(--ug-muted)' }}> • {dbPreview.kpiTrendText}</span> : null}
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {dbPreview.series.slice(0, 8).map((pt, idx) => (
+                        <Badge key={idx} variant="primary">
+                          {pt.label}: {pt.value}
+                        </Badge>
+                      ))}
+                      {dbPreview.series.length === 0 && (
+                        <span style={{ color: 'var(--ug-muted)' }}>No series rows returned for the active filter.</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.78rem', color: 'var(--ug-muted)' }}>
+                  Running live SQL Server preview for {wSource.replace(/^DB_(SP|VIEW):/, '')}...
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="ug-grid-2">
             <TextInput

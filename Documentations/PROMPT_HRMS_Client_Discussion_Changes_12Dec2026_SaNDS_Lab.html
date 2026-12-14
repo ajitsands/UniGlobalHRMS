@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROMPT HRMS — Client Discussion Changes (12 December 2026) • SaNDS Lab &amp; UniGlobal</title>
+  <style>
+    :root {
+      --navy: #0a2540;
+      --brand: #9e007e;
+      --brand-soft: #fdf2fa;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-500: #64748b;
+      --border: #e2e8f0;
+      --bg-alt: #f8fafc;
+      --emerald: #047857;
+      --emerald-bg: #ecfdf5;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --blue: #0369a1;
+      --blue-bg: #f0f9ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      color: var(--slate-700);
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 14mm 15mm 14mm;
+    }
+
+    .doc-wrapper {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 4px 2px;
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0a2540 0%, #5b0c4d 65%, #9e007e 100%);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .doc-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .hero-header h1 {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .hero-header p {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 10px;
+    }
+
+    .meta-item strong {
+      display: block;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: rgba(255, 255, 255, 0.72);
+      margin-bottom: 2px;
+    }
+
+    h2 {
+      font-size: 13.5px;
+      color: var(--navy);
+      border-bottom: 2px solid var(--brand);
+      padding-bottom: 4px;
+      margin: 16px 0 10px 0;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      font-size: 11.5px;
+      color: var(--navy);
+      margin: 10px 0 5px 0;
+      page-break-after: avoid;
+    }
+
+    p { margin-bottom: 7px; }
+
+    ul {
+      margin: 4px 0 8px 18px;
+    }
+
+    li {
+      margin-bottom: 3px;
+    }
+
+    code {
+      font-family: Consolas, 'Cascadia Code', monospace;
+      font-size: 9.8px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid #e2e8f0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 10.2px;
+    }
+
+    th {
+      background: #0a2540;
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-weight: 600;
+      border: 1px solid #0a2540;
+    }
+
+    td {
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: var(--bg-alt);
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-left: 3.5px solid var(--brand);
+      border-radius: 7px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .card-title {
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill-green { background: var(--emerald-bg); color: var(--emerald); border: 1px solid #a7f3d0; }
+    .pill-brand { background: var(--brand-soft); color: var(--brand); border: 1px solid #f5d0fe; }
+    .pill-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid #bae6fd; }
+    .pill-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 6px 0;
+    }
+
+    .info-box {
+      background: var(--bg-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+
+    .info-box strong {
+      color: var(--navy);
+      display: block;
+      margin-bottom: 3px;
+      font-size: 10.5px;
+    }
+
+    .footer-note {
+      margin-top: 16px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: var(--slate-500);
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-wrapper">
+    <div class="hero-header">
+      <div class="hero-top">
+        <div>
+          <span class="doc-badge">Client Discussion Record &bull; DOC-CR-20261212</span>
+          <h1>PROMPT HRMS — Client Discussion Changes (12 December 2026)</h1>
+          <p>Functional Specification, Database Design, and Implementation Record across Releases v3.2.0 &amp; v3.3.0</p>
+        </div>
+      </div>
+      <div class="meta-grid">
+        <div class="meta-item"><strong>Client</strong>UniGlobal Consultancy Services W.L.L.</div>
+        <div class="meta-item"><strong>Engineered By</strong>SaNDS Lab Middle East W.L.L.</div>
+        <div class="meta-item"><strong>Discussion Date</strong>12 December 2026</div>
+        <div class="meta-item"><strong>Verified Delivery</strong>14 December 2026 (v3.2.0 &ndash; v3.3.0)</div>
+      </div>
+    </div>
+
+    <h2>1. Executive Summary &amp; Scope</h2>
+    <p>
+      This document formalizes all system enhancements discussed and agreed upon with the Client Team on
+      <strong>12 December 2026</strong> for <strong>PROMPT HRMS (UniGlobal Suite)</strong>. All seven functional modules
+      detailed below have been implemented end-to-end across SQL Server, the <code>.NET 8</code> REST API, and the
+      <code>React 19</code> / TypeScript application, compiled with zero errors, and verified against the local database and API.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28px;">#</th>
+          <th style="width: 190px;">Module / Screen</th>
+          <th>Implemented Enhancement</th>
+          <th style="width: 66px;">Release</th>
+          <th style="width: 90px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><strong>Application Settings &rarr; Tab 6</strong></td>
+          <td>Renamed to Application Users; explicit Default Branch selection; mandatory Employee Master lookup, duplicate user prevention &amp; collapsed searchable Accordion</td>
+          <td><span class="pill pill-blue">v3.2.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><strong>Release Timeline Panel</strong></td>
+          <td>Internally scrollable Release &amp; Development Process Timeline container (<code>maxBodyHeight: 520px</code>)</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td><strong>Employee Login &amp; Service Portal Access</strong></td>
+          <td>SuperAdmin global mode (<code>AllByDefault</code> vs <code>IndividualPermission</code>), per-user/employee permission toggle, enforced on login &amp; ESS</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td><strong>Dashboard &mdash; Custom KPIs</strong></td>
+          <td>Dynamic selection of SQL Server <code>dash_sp*</code> Stored Procedures &amp; <code>dash_view*</code> Views with live query preview &amp; auto-mapping</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td><strong>Employee Bulk Upload</strong></td>
+          <td>Downloadable UTF-8 BOM CSV Template populated with active org/master codes + RFC-4180 quote-aware &amp; header-mapped CSV upload parser</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td><strong>Application Settings &mdash; Company Logo</strong></td>
+          <td>SuperAdmin-only logo upload (&le; 2 MB), reset to default PROMPT logo, and visibility scope (<code>InnerOnly</code> vs <code>BothInnerAndLogin</code>)</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td><strong>Employee Master &mdash; Master Configs</strong></td>
+          <td>Master Configuration CRUD &amp; linked dropdowns for <strong>Nationality</strong>, <strong>Job Title</strong>, <strong>Grade</strong>, and <strong>Allowances</strong> with <strong>Applicable During Leave</strong> policies</td>
+          <td><span class="pill pill-brand">v3.3.0</span></td>
+          <td><span class="pill pill-green">Verified</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Detailed Change Specifications</h2>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 1: Application Users Governance, Employee Master Check &amp; Searchable Accordion</span>
+        <span class="pill pill-blue">Release v3.2.0</span>
+      </div>
+      <ul>
+        <li><strong>Users vs. Employee Master Separation:</strong> Renamed Tab 6 labels from <em>Employees</em> to <strong>Application Users &amp; Branch Assignments</strong> (Add User / Assign Users / Edit / Disable / Delete) to separate login accounts (<code>dbo.AppUsers</code>) from HR personnel records (<code>dbo.Employees</code>).</li>
+        <li><strong>No Auto-Default Branch Selection:</strong> Removed automatic pre-selection of a Default Branch during Add User or Branch Assignment; users and administrators assign a default branch explicitly when required.</li>
+        <li><strong>Employee Master Lookup &amp; Duplicate Guard:</strong> Typing or choosing a Staff ID verifies the employee exists in <code>dbo.Employees</code> (prompting to add in Employee Master first if missing), blocks creation if a login already exists for that Staff ID, and auto-fills English/Arabic Name, Corporate Email, OTP Mobile, and Job Title.</li>
+        <li><strong>Collapsed-by-Default Searchable Accordion:</strong> Large employee rosters remain hidden until the admin expands the Accordion and types to search unassigned Employee Master records.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 2: Scrollable Release &amp; Development Process Timeline Panel</span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <p>
+        Updated <code>Timeline.tsx</code> to accept <code>maxBodyHeight</code> (<code>overflow-y: auto</code>) and set <code>maxBodyHeight={520}</code> in <code>ReleaseTimelinePage.tsx</code> so additional release notes scroll inside a bounded container rather than expanding the full page height.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 3: Employee Login &amp; Service Portal Access Policy</span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <ul>
+        <li><strong>SuperAdmin Policy Control (Application Settings &rarr; Tab 3):</strong> Stored in <code>dbo.AppUiSettings.ServicePortalAccessMode</code> with two modes: <strong>All Employees Receive Access by Default</strong> (<code>AllByDefault</code>) or <strong>Granted Individually Per User Permission</strong> (<code>IndividualPermission</code>).</li>
+        <li><strong>Synchronized Per-User / Employee Permission:</strong> Added <code>HasServicePortalAccess</code> on <code>dbo.AppUsers</code> and <code>dbo.Employees</code>; updates in either Tab 6 Application Users or Employee Master Tab 1 stay synchronized.</li>
+        <li><strong>Login &amp; ESS Enforcement:</strong> When <code>IndividualPermission</code> is active, <code>Employee</code>-role accounts without portal permission are blocked on Password/OTP login (<code>HTTP 403 Forbidden</code>) and gated in Self-Service Change Requests.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 4: Dashboard &mdash; Custom KPIs &amp; Graphs from <code>dash_sp*</code> &amp; <code>dash_view*</code></span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <ul>
+        <li><strong>Automatic Metadata Discovery:</strong> <code>GET /api/v1/dashboard/db-objects</code> scans SQL Server <code>sys.procedures</code> (prefix <code>dash_sp</code>, including parameters) and <code>sys.views</code> (prefix <code>dash_view</code>). New SPs/Views added in SSMS appear automatically in the Widget Studio dropdown.</li>
+        <li><strong>Live Test &amp; Preview:</strong> Selecting any <code>DB_SP:*</code> or <code>DB_VIEW:*</code> source calls <code>GET /api/v1/dashboard/db-objects/preview</code> inside the Create/Edit KPI or Graph Studio to verify live KPI output and series points prior to saving.</li>
+        <li><strong>Parameter Binding &amp; Auto-Mapping:</strong> SPs declaring <code>@CompanyId</code>, <code>@BranchId</code>, or <code>@BusinessUnitId</code> automatically receive active Dashboard filters. Result columns map automatically from standard names (<code>Value</code>/<code>Amount</code>/<code>Total</code>/<code>Count</code>, <code>Label</code>/<code>Category</code>/<code>Name</code>, <code>TrendText</code>) or single-row multi-metric columns.</li>
+      </ul>
+      <div class="two-col">
+        <div class="info-box">
+          <strong>Predefined Stored Procedures (<code>dbo.dash_sp_*</code>)</strong>
+          <code>dash_sp_ActiveWorkforceSummary</code><br/>
+          <code>dash_sp_PayrollAndCostOverview</code><br/>
+          <code>dash_sp_DocumentComplianceAlerts</code><br/>
+          <code>dash_sp_HeadcountByBusinessUnit</code>
+        </div>
+        <div class="info-box">
+          <strong>Predefined SQL Views (<code>dbo.dash_view_*</code>)</strong>
+          <code>dash_view_ActiveEmployeesByNationality</code><br/>
+          <code>dash_view_HeadcountByGrade</code><br/>
+          <code>dash_view_MonthlyAllowanceBreakdown</code><br/>
+          <code>dash_view_ExpiringDocumentsSummary</code>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 5: Employee Bulk Upload (Downloadable CSV Template &amp; Parser)</span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <ul>
+        <li><strong>Download CSV Template:</strong> Added <strong>Download CSV Template</strong> on <em>Bulk Spreadsheet Import</em> generating <code>UniGlobal_Employee_Bulk_Upload_Template.csv</code> (UTF-8 BOM) with 23 standardized columns including <code>Grade</code> and <code>OtherAllowanceBhd</code>, pre-filled with active Company, Branch, BU, Department, Nationality, Job Title, and Grade sample codes.</li>
+        <li><strong>RFC-4180 Header-Mapped Parser:</strong> Handles quoted fields and maps columns dynamically by header name across uploaded <code>.csv</code> files or pasted CSV data before row-by-row SQL Server validation and import.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 6: Application Settings &mdash; Configurable Company Logo (SuperAdmin Only)</span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <ul>
+        <li><strong>SuperAdmin Management (Tab 3):</strong> Upload custom PNG/JPG/SVG/WEBP logo (&le; 2 MB), preview immediately, or click <strong>Reset Default Logo</strong> to restore default PROMPT vector branding.</li>
+        <li><strong>Logo Display Scope (<code>CompanyLogoScope</code>):</strong> Choose <strong>Inner Pages Only</strong> (Top Navbar, Mobile Drawer &amp; Session Lock Screen; Login retains PROMPT logo) or <strong>Both Inner Pages &amp; Login Pages</strong> (updates Sign-In &amp; Branch Selection screens as well via <code>/api/v1/public-config</code>).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Change 7: Employee Master &mdash; Master Configuration &amp; Leave-Period Allowances</span>
+        <span class="pill pill-brand">Release v3.3.0</span>
+      </div>
+      <ul>
+        <li><strong>Master Configuration Tables &amp; CRUD Tabs:</strong> Added SQL tables <code>MasterNationalities</code>, <code>MasterJobTitles</code>, <code>MasterGrades</code>, <code>MasterAllowances</code>, and <code>EmployeeAllowanceItems</code> with management UIs in both <em>Employee Master &amp; Directory (Tab 3)</em> and <em>Org Structure &amp; RBAC (Tab 3)</em>.</li>
+        <li><strong>Linked Employee Master Dropdowns:</strong> Replaced free-text fields for <strong>Nationality</strong> (auto-sets GCC National &amp; Jurisdiction), <strong>Job Title</strong> (auto-sets Arabic title &amp; suggested Grade), and <strong>Grade</strong> (displays pay range) with searchable dropdowns backed by Master Configurations.</li>
+        <li><strong>Allowance Policies During Leave Periods:</strong> Each Master Allowance defines <code>ApplicableDuringLeave</code> (<strong>Yes &mdash; Paid During Leave</strong> vs. <strong>No &mdash; Suspended During Leave</strong>). Assigning itemized allowances on an employee displays the live leave-period policy badge and auto-calculates Housing, Transport, and Other allowance category totals.</li>
+      </ul>
+    </div>
+
+    <h2>3. Database &amp; Build Verification Record</h2>
+    <p>
+      All DDL statements in <code>Program.cs</code> are idempotent and executed automatically on startup against local SQL Server (<code>.\SQLEXPRESS</code> / <code>UniGlobalHRMS</code>):
+    </p>
+    <ul>
+      <li><strong>Modified Tables:</strong> <code>AppUiSettings</code> (+4 columns), <code>AppUsers</code> (+1 column), <code>Employees</code> (+1 column).</li>
+      <li><strong>Added Master Tables:</strong> <code>MasterNationalities</code> (12 seeded), <code>MasterJobTitles</code> (7 seeded), <code>MasterGrades</code> (6 seeded), <code>MasterAllowances</code> (5 seeded), <code>EmployeeAllowanceItems</code> (backfilled).</li>
+      <li><strong>Compilation &amp; Runtime Verification (14 Dec 2026):</strong> Backend <code>Debug</code> &amp; <code>Release</code> builds (<code>0</code> warnings, <code>0</code> errors), Frontend <code>tsc --noEmit</code> &amp; <code>vite build</code> (<code>0</code> errors), live verification of <code>/api/v1/dashboard/db-objects</code> (8 objects), <code>/api/v1/dashboard/db-objects/preview</code>, and <code>/api/v1/milestone1/master-configs</code>.</li>
+    </ul>
+
+    <div class="footer-note">
+      <span>PROMPT HRMS &bull; UniGlobal Consultancy Services W.L.L.</span>
+      <span>Engineered by SaNDS Lab Middle East W.L.L. &bull; 14 Dec 2026</span>
+    </div>
+  </div>
+</body>
+</html>

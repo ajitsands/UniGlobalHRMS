@@ -181,11 +181,12 @@ export interface PromptLogoProps {
   height?: number;
   badgeText?: string;
   className?: string;
+  surface?: 'inner' | 'login';
 }
 
 /**
  * Official High-Resolution PROMPT Solutions Logo rendered from Logos/PROMPT_SOLUTIONS_LOGO_FINAL.pdf
- * & Logos/PROMPT_SOLUTIONS_LOGO_FINAL_INVERT.pdf:
+ * & Logos/PROMPT_SOLUTIONS_LOGO_FINAL_INVERT.pdf, or custom SuperAdmin-configured Company Logo:
  * - 'color'  -> prompt_logo.png (Light surfaces)
  * - 'invert' -> prompt_logo_invert.png (Dark Mode surfaces — white Prompt wordmark + gradient emblem)
  * - 'white'  -> prompt_logo_white.png (Solid colored / gradient brand headers & banners)
@@ -195,13 +196,20 @@ export const PromptLogo: React.FC<PromptLogoProps> = ({
   height = 44,
   badgeText,
   className = '',
+  surface = 'inner',
 }) => {
-  const src =
-    variant === 'white'
-      ? '/assets/logos/prompt_logo_white.png'
-      : variant === 'invert'
-      ? '/assets/logos/prompt_logo_invert.png'
-      : '/assets/logos/prompt_logo.png';
+  const { companyLogoBase64, companyLogoScope } = useTheme();
+  const useCustomLogo =
+    Boolean(companyLogoBase64) &&
+    (surface === 'inner' || companyLogoScope === 'BothInnerAndLogin');
+
+  const src = useCustomLogo
+    ? (companyLogoBase64 as string)
+    : variant === 'white'
+    ? '/assets/logos/prompt_logo_white.png'
+    : variant === 'invert'
+    ? '/assets/logos/prompt_logo_invert.png'
+    : '/assets/logos/prompt_logo.png';
 
   return (
     <span
@@ -214,12 +222,21 @@ export const PromptLogo: React.FC<PromptLogoProps> = ({
     >
       <img
         src={src}
-        alt="Prompt Solutions"
+        alt={useCustomLogo ? 'Company Logo' : 'Prompt Solutions'}
         style={{
           height,
+          maxHeight: height,
+          maxWidth: useCustomLogo ? Math.round(height * 4.5) : undefined,
           width: 'auto',
           objectFit: 'contain',
           display: 'block',
+          ...(useCustomLogo
+            ? {
+                borderRadius: 6,
+                background: variant === 'white' ? 'rgba(255,255,255,0.92)' : undefined,
+                padding: variant === 'white' ? '3px 8px' : undefined,
+              }
+            : {}),
         }}
       />
       {badgeText && (
