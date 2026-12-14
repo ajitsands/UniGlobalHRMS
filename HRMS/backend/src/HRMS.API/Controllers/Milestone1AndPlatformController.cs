@@ -478,4 +478,20 @@ public class Milestone1AndPlatformController : ControllerBase
         try { return Ok(await _svc.DeleteMasterAllowanceAsync(id, CurrentUser, ct)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
+
+    [HttpPost("milestone1/master-configs/grade-allowances")]
+    public async Task<ActionResult<List<MasterGradeAllowanceDto>>> SaveMasterGradeAllowance(
+        [FromBody] SaveMasterGradeAllowanceRequestDto req,
+        CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.SaveMasterGradeAllowanceAsync(req, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpDelete("milestone1/master-configs/grade-allowances/{id:int}")]
+    public async Task<ActionResult<List<MasterGradeAllowanceDto>>> DeleteMasterGradeAllowance(int id, CancellationToken ct = default)
+    {
+        try { return Ok(await _svc.DeleteMasterGradeAllowanceAsync(id, CurrentUser, ct)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 }

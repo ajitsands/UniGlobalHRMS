@@ -706,10 +706,32 @@ public class SaveEmployeeAllowanceInputDto
     public bool? ApplicableDuringLeave { get; set; }
 }
 
+public class MasterGradeAllowanceDto
+{
+    public int Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public int MasterAllowanceId { get; set; }
+    public string AllowanceCode { get; set; } = string.Empty;
+    public string AllowanceName { get; set; } = string.Empty;
+    public string Category { get; set; } = "Other";
+    public decimal AmountBhd { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class SaveMasterGradeAllowanceRequestDto
+{
+    public int? Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public int MasterAllowanceId { get; set; }
+    public decimal AmountBhd { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
 public class EmployeeMasterConfigurationsBundleDto
 {
     public List<MasterNationalityDto> Nationalities { get; set; } = new();
     public List<MasterJobTitleDto> JobTitles { get; set; } = new();
     public List<MasterGradeDto> Grades { get; set; } = new();
     public List<MasterAllowanceDto> Allowances { get; set; } = new();
+    public List<MasterGradeAllowanceDto> GradeAllowances { get; set; } = new();
 }

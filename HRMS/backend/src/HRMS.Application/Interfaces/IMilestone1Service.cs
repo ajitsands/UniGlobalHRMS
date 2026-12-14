@@ -74,4 +74,6 @@ public interface IMilestone1Service
     Task<List<MasterGradeDto>> DeleteMasterGradeAsync(int id, string updatedBy, CancellationToken ct = default);
     Task<List<MasterAllowanceDto>> SaveMasterAllowanceAsync(SaveMasterAllowanceRequestDto req, string updatedBy, CancellationToken ct = default);
     Task<List<MasterAllowanceDto>> DeleteMasterAllowanceAsync(int id, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterGradeAllowanceDto>> SaveMasterGradeAllowanceAsync(SaveMasterGradeAllowanceRequestDto req, string updatedBy, CancellationToken ct = default);
+    Task<List<MasterGradeAllowanceDto>> DeleteMasterGradeAllowanceAsync(int id, string updatedBy, CancellationToken ct = default);
 }

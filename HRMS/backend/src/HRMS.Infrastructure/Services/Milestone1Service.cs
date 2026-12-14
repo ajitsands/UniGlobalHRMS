@@ -3383,6 +3383,30 @@ public class Milestone1Service : IMilestone1Service
             );
             await _db.SaveChangesAsync(ct);
         }
+
+        if (!await _db.MasterGradeAllowances.AnyAsync(ct))
+        {
+            var alws = await _db.MasterAllowances.AsNoTracking().ToListAsync(ct);
+            var housing = alws.FirstOrDefault(a => a.AllowanceCode == "HOUSING");
+            var transport = alws.FirstOrDefault(a => a.AllowanceCode == "TRANSPORT");
+            var gradeRates = new (string Grade, decimal HousingBhd, decimal TransportBhd)[]
+            {
+                ("EXEC", 600.000m, 200.000m),
+                ("G1",   450.000m, 150.000m),
+                ("G2",   350.000m, 120.000m),
+                ("G3",   280.000m, 100.000m),
+                ("G4",   200.000m,  80.000m),
+                ("G5",   150.000m,  60.000m),
+            };
+            foreach (var gr in gradeRates)
+            {
+                if (housing is not null)
+                    _db.MasterGradeAllowances.Add(new MasterGradeAllowance { GradeCode = gr.Grade, MasterAllowanceId = housing.Id, AmountBhd = gr.HousingBhd, IsActive = true });
+                if (transport is not null)
+                    _db.MasterGradeAllowances.Add(new MasterGradeAllowance { GradeCode = gr.Grade, MasterAllowanceId = transport.Id, AmountBhd = gr.TransportBhd, IsActive = true });
+            }
+            await _db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task BackfillEmployeeAllowanceItemsAsync(CancellationToken ct)
@@ -3446,15 +3470,30 @@ public class Milestone1Service : IMilestone1Service
         var jobs = await _db.MasterJobTitles.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.JobTitleEn).ToListAsync(ct);
         var grades = await _db.MasterGrades.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.GradeCode).ToListAsync(ct);
         var alws = await _db.MasterAllowances.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.AllowanceName).ToListAsync(ct);
+        var alwMap = alws.ToDictionary(a => a.Id);
+        var gradeAlws = await _db.MasterGradeAllowances.AsNoTracking().OrderBy(x => x.GradeCode).ThenBy(x => x.MasterAllowanceId).ToListAsync(ct);
 
         return new EmployeeMasterConfigurationsBundleDto
         {
             Nationalities = nats.Select(MapNationality).ToList(),
             JobTitles = jobs.Select(MapJobTitle).ToList(),
             Grades = grades.Select(MapGrade).ToList(),
-            Allowances = alws.Select(MapAllowance).ToList()
+            Allowances = alws.Select(MapAllowance).ToList(),
+            GradeAllowances = gradeAlws.Select(ga => MapGradeAllowance(ga, alwMap.GetValueOrDefault(ga.MasterAllowanceId))).ToList()
         };
     }
+
+    private static MasterGradeAllowanceDto MapGradeAllowance(MasterGradeAllowance x, MasterAllowance? alw) => new()
+    {
+        Id = x.Id,
+        GradeCode = x.GradeCode,
+        MasterAllowanceId = x.MasterAllowanceId,
+        AllowanceCode = alw?.AllowanceCode ?? string.Empty,
+        AllowanceName = alw?.AllowanceName ?? $"Allowance #{x.MasterAllowanceId}",
+        Category = alw?.Category ?? "Other",
+        AmountBhd = x.AmountBhd,
+        IsActive = x.IsActive
+    };
 
     private static MasterNationalityDto MapNationality(MasterNationality x) => new()
     {
@@ -3710,5 +3749,59 @@ public class Milestone1Service : IMilestone1Service
         _db.MasterAllowances.Remove(item);
         await _db.SaveChangesWithAuditAsync(updatedBy, ct);
         return (await _db.MasterAllowances.AsNoTracking().OrderBy(x => x.SortOrder).ThenBy(x => x.AllowanceName).ToListAsync(ct)).Select(MapAllowance).ToList();
+    }
+
+    public async Task<List<MasterGradeAllowanceDto>> SaveMasterGradeAllowanceAsync(
+        SaveMasterGradeAllowanceRequestDto req,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var gradeCode = (req.GradeCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(gradeCode) || req.MasterAllowanceId <= 0)
+            throw new InvalidOperationException("Grade Code and Allowance are required.");
+
+        var masterAlw = await _db.MasterAllowances.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.MasterAllowanceId, ct)
+            ?? throw new InvalidOperationException("Selected Master Allowance was not found.");
+
+        var editId = req.Id.GetValueOrDefault(0);
+        if (await _db.MasterGradeAllowances.AnyAsync(x => x.Id != editId && x.GradeCode == gradeCode && x.MasterAllowanceId == req.MasterAllowanceId, ct))
+            throw new InvalidOperationException($"A Grade Allowance rule already exists for Grade '{gradeCode}' and Allowance '{masterAlw.AllowanceName}'.");
+
+        if (editId > 0)
+        {
+            var e = await _db.MasterGradeAllowances.FirstOrDefaultAsync(x => x.Id == editId, ct)
+                ?? throw new InvalidOperationException("Grade Allowance mapping was not found.");
+            e.GradeCode = gradeCode;
+            e.MasterAllowanceId = req.MasterAllowanceId;
+            e.AmountBhd = Math.Max(0m, req.AmountBhd);
+            e.IsActive = req.IsActive;
+        }
+        else
+        {
+            _db.MasterGradeAllowances.Add(new MasterGradeAllowance
+            {
+                GradeCode = gradeCode,
+                MasterAllowanceId = req.MasterAllowanceId,
+                AmountBhd = Math.Max(0m, req.AmountBhd),
+                IsActive = req.IsActive
+            });
+        }
+
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        var bundle = await GetEmployeeMasterConfigurationsAsync(ct);
+        return bundle.GradeAllowances;
+    }
+
+    public async Task<List<MasterGradeAllowanceDto>> DeleteMasterGradeAllowanceAsync(
+        int id,
+        string updatedBy,
+        CancellationToken ct = default)
+    {
+        var item = await _db.MasterGradeAllowances.FirstOrDefaultAsync(x => x.Id == id, ct)
+            ?? throw new InvalidOperationException("Grade Allowance mapping was not found.");
+        _db.MasterGradeAllowances.Remove(item);
+        await _db.SaveChangesWithAuditAsync(updatedBy, ct);
+        var bundle = await GetEmployeeMasterConfigurationsAsync(ct);
+        return bundle.GradeAllowances;
     }
 }

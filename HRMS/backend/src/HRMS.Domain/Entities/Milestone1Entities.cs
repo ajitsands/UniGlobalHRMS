@@ -307,3 +307,12 @@ public class EmployeeAllowanceItem
     public decimal AmountBhd { get; set; } = 0m;
     public bool ApplicableDuringLeave { get; set; } = true;
 }
+
+public class MasterGradeAllowance
+{
+    public int Id { get; set; }
+    public string GradeCode { get; set; } = string.Empty;
+    public int MasterAllowanceId { get; set; }
+    public decimal AmountBhd { get; set; } = 0m;
+    public bool IsActive { get; set; } = true;
+}

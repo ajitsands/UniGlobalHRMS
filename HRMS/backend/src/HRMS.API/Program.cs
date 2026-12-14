@@ -577,6 +577,18 @@ using (var scope = app.Services.CreateScope())
                 CREATE INDEX IX_EmployeeAllowanceItems_EmpId ON dbo.EmployeeAllowanceItems(EmployeeId);
             END
 
+            IF OBJECT_ID(N'dbo.MasterGradeAllowances', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.MasterGradeAllowances (
+                    Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    GradeCode NVARCHAR(20) NOT NULL,
+                    MasterAllowanceId INT NOT NULL,
+                    AmountBhd DECIMAL(18,3) NOT NULL CONSTRAINT DF_MstGrdAlw_Amt DEFAULT(0),
+                    IsActive BIT NOT NULL CONSTRAINT DF_MstGrdAlw_Active DEFAULT(1)
+                );
+                CREATE UNIQUE INDEX IX_MasterGradeAllowances_GradeAlw ON dbo.MasterGradeAllowances(GradeCode, MasterAllowanceId);
+            END
+
             -- Predefined Dashboard Views (dash_view_*) & Stored Procedures (dash_sp_*)
             EXEC(N'
                 CREATE OR ALTER VIEW dbo.dash_view_ActiveEmployeesByNationality AS

@@ -131,6 +131,7 @@ export interface ModalProps {
   onClose: () => void;
   title: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  minBodyHeight?: number | string;
   closeOnBackdropClick?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -141,12 +142,13 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   size = 'md',
+  minBodyHeight,
   closeOnBackdropClick = false,
   footer,
   children,
 }) => {
   if (!open) return null;
-  const maxWidth = { sm: 400, md: 560, lg: 760, xl: 980 }[size];
+  const maxWidth = { sm: 440, md: 640, lg: 820, xl: 1040 }[size];
 
   return (
     <div
@@ -167,7 +169,7 @@ export const Modal: React.FC<ModalProps> = ({
             <X size={16} />
           </button>
         </div>
-        <div className="ug-card-body" style={{ overflowY: 'auto' }}>
+        <div className="ug-card-body" style={{ overflowY: 'auto', overflowX: 'hidden', minHeight: minBodyHeight }}>
           {children}
         </div>
         {footer && (

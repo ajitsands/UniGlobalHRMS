@@ -37,6 +37,7 @@ public class HrmsDbContext : DbContext
     public DbSet<MasterJobTitle> MasterJobTitles => Set<MasterJobTitle>();
     public DbSet<MasterGrade> MasterGrades => Set<MasterGrade>();
     public DbSet<MasterAllowance> MasterAllowances => Set<MasterAllowance>();
+    public DbSet<MasterGradeAllowance> MasterGradeAllowances => Set<MasterGradeAllowance>();
     public DbSet<EmployeeAllowanceItem> EmployeeAllowanceItems => Set<EmployeeAllowanceItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -408,6 +409,15 @@ public class HrmsDbContext : DbContext
             e.Property(x => x.AllowanceCode).HasMaxLength(40);
             e.Property(x => x.AllowanceName).HasMaxLength(120);
             e.Property(x => x.Category).HasMaxLength(30);
+            e.Property(x => x.AmountBhd).HasPrecision(18, 3);
+        });
+
+        modelBuilder.Entity<MasterGradeAllowance>(e =>
+        {
+            e.ToTable("MasterGradeAllowances");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.GradeCode).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.GradeCode, x.MasterAllowanceId }).IsUnique();
             e.Property(x => x.AmountBhd).HasPrecision(18, 3);
         });
     }

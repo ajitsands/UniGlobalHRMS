@@ -282,11 +282,23 @@ export interface EmployeeAllowanceItem {
   applicableDuringLeave: boolean;
 }
 
+export interface MasterGradeAllowanceItem {
+  id: number;
+  gradeCode: string;
+  masterAllowanceId: number;
+  allowanceCode: string;
+  allowanceName: string;
+  category: string;
+  amountBhd: number;
+  isActive: boolean;
+}
+
 export interface EmployeeMasterConfigurationsBundle {
   nationalities: MasterNationalityItem[];
   jobTitles: MasterJobTitleItem[];
   grades: MasterGradeItem[];
   allowances: MasterAllowanceItem[];
+  gradeAllowances: MasterGradeAllowanceItem[];
 }
 
 export interface EmployeeInlineDocumentInput {
@@ -1013,5 +1025,32 @@ export async function deleteMasterAllowanceApi(
     headers: buildHeaders(userName, role),
   });
   if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Allowance policy.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function saveMasterGradeAllowanceApi(
+  payload: Partial<MasterGradeAllowanceItem>,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch('/api/v1/milestone1/master-configs/grade-allowances', {
+    method: 'POST',
+    headers: buildHeaders(userName, role),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to save Grade Allowance rate.'));
+  return (await res.json()) as EmployeeMasterConfigurationsBundle;
+}
+
+export async function deleteMasterGradeAllowanceApi(
+  id: number,
+  userName = 'SuperAdmin',
+  role = 'SuperAdmin'
+): Promise<EmployeeMasterConfigurationsBundle> {
+  const res = await fetch(`/api/v1/milestone1/master-configs/grade-allowances/${id}`, {
+    method: 'DELETE',
+    headers: buildHeaders(userName, role),
+  });
+  if (!res.ok) throw new Error(await readErr(res, 'Failed to delete Grade Allowance rate.'));
   return (await res.json()) as EmployeeMasterConfigurationsBundle;
 }

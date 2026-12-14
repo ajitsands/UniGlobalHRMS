@@ -79,6 +79,7 @@ import {
   FunctionClassItem,
   LoadedLabourRateItem,
   MasterAllowanceItem,
+  MasterGradeAllowanceItem,
   MasterGradeItem,
   MasterJobTitleItem,
   MasterNationalityItem,
@@ -91,11 +92,13 @@ import {
   saveEmployeeMasterApi,
   saveFunctionClassApi,
   saveMasterAllowanceApi,
+  saveMasterGradeAllowanceApi,
   saveMasterGradeApi,
   saveMasterJobTitleApi,
   saveMasterNationalityApi,
   saveRbacMatrixApi,
   deleteMasterAllowanceApi,
+  deleteMasterGradeAllowanceApi,
   deleteMasterGradeApi,
   deleteMasterJobTitleApi,
   deleteMasterNationalityApi,
@@ -246,6 +249,7 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
     jobTitles: [],
     grades: [],
     allowances: [],
+    gradeAllowances: [],
   });
   const [filterBu, setFilterBu] = useState<string>('');
   const [filterDept, setFilterDept] = useState<string>('');
@@ -439,16 +443,35 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
       policyAcknowledged: false,
       hasServicePortalAccess: servicePortalAccessMode !== 'IndividualPermission',
     });
+    const initialGrade = 'G4';
+    const resolveGradeOrFallback = (a: MasterAllowanceItem, gCode: string): number => {
+      const rule = masterConfigs.gradeAllowances.find(
+        (ga) =>
+          ga.isActive &&
+          ga.gradeCode.toUpperCase() === gCode.trim().toUpperCase() &&
+          ga.masterAllowanceId === a.id
+      );
+      return rule ? rule.amountBhd : a.defaultAmountBhd;
+    };
     const defaultAllowances: EmployeeAllowanceItem[] = masterConfigs.allowances
-      .filter((a) => a.isActive && (a.allowanceCode === 'ALW-HOUSING' || a.allowanceCode === 'ALW-TRANSPORT'))
+      .filter((a) => a.isActive && (a.allowanceCode === 'HOUSING' || a.allowanceCode === 'TRANSPORT'))
       .map((a) => ({
         masterAllowanceId: a.id,
         allowanceCode: a.allowanceCode,
         allowanceName: a.allowanceName,
         category: a.category,
-        amountBhd: a.allowanceCode === 'ALW-HOUSING' ? 200 : a.allowanceCode === 'ALW-TRANSPORT' ? 80 : a.defaultAmountBhd,
+        amountBhd: resolveGradeOrFallback(a, initialGrade),
         applicableDuringLeave: a.applicableDuringLeave,
       }));
+    const hDef = defaultAllowances.filter((x) => x.category === 'Housing').reduce((s, x) => s + x.amountBhd, 0);
+    const tDef = defaultAllowances.filter((x) => x.category === 'Transport').reduce((s, x) => s + x.amountBhd, 0);
+    if (defaultAllowances.length > 0) {
+      setForm((prev) => ({
+        ...prev,
+        housingAllowanceBhd: Math.round(hDef * 1000) / 1000,
+        transportAllowanceBhd: Math.round(tDef * 1000) / 1000,
+      }));
+    }
     setSelectedAllowances(defaultAllowances);
     setAllowancePickerId('');
     setInlineDocs(buildDefaultInlineDocs());
@@ -1162,6 +1185,23 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                         ...form,
                         grade: code,
                       });
+                      if (!form.id && selectedAllowances.length > 0) {
+                        const updated = selectedAllowances.map((sa) => {
+                          const master = masterConfigs.allowances.find((a) => a.id === sa.masterAllowanceId);
+                          const rule = masterConfigs.gradeAllowances.find(
+                            (ga) =>
+                              ga.isActive &&
+                              ga.gradeCode.toUpperCase() === code.trim().toUpperCase() &&
+                              ga.masterAllowanceId === sa.masterAllowanceId
+                          );
+                          return {
+                            ...sa,
+                            amountBhd: rule ? rule.amountBhd : master?.defaultAmountBhd ?? sa.amountBhd,
+                          };
+                        });
+                        setSelectedAllowances(updated);
+                        syncAllowanceTotalsToForm(updated);
+                      }
                     }}
                   />
                 </div>
@@ -1316,7 +1356,7 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                        <div style={{ minWidth: 260 }}>
+                        <div style={{ minWidth: 290 }}>
                           <SelectControl
                             searchable
                             clearable={false}
@@ -1327,10 +1367,22 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                                   a.isActive &&
                                   !selectedAllowances.some((sa) => sa.masterAllowanceId === a.id)
                               )
-                              .map((a) => ({
-                                value: String(a.id),
-                                label: `${a.allowanceName} (${a.category} • ${a.applicableDuringLeave ? 'Paid During Leave' : 'No Leave Pay'})`,
-                              }))}
+                              .map((a) => {
+                                const curGrade = String(form.grade ?? 'G4').trim().toUpperCase();
+                                const ga = masterConfigs.gradeAllowances.find(
+                                  (r) =>
+                                    r.isActive &&
+                                    r.gradeCode.toUpperCase() === curGrade &&
+                                    r.masterAllowanceId === a.id
+                                );
+                                const rateTag = ga
+                                  ? `${curGrade}: BHD ${ga.amountBhd}`
+                                  : `Default: BHD ${a.defaultAmountBhd}`;
+                                return {
+                                  value: String(a.id),
+                                  label: `${a.allowanceName} (${a.category} • ${rateTag} • ${a.applicableDuringLeave ? 'Paid Leave' : 'No Leave Pay'})`,
+                                };
+                              })}
                             value={allowancePickerId}
                             onChange={(v) => setAllowancePickerId(String(v))}
                           />
@@ -1347,7 +1399,14 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                               toast.info('Select Allowance', 'Choose a Master Allowance from the dropdown first.');
                               return;
                             }
-                            const computedAmt = master.defaultAmountBhd;
+                            const curGrade = String(form.grade ?? 'G4').trim().toUpperCase();
+                            const ga = masterConfigs.gradeAllowances.find(
+                              (r) =>
+                                r.isActive &&
+                                r.gradeCode.toUpperCase() === curGrade &&
+                                r.masterAllowanceId === master.id
+                            );
+                            const computedAmt = ga ? ga.amountBhd : master.defaultAmountBhd;
                             const next = [
                               ...selectedAllowances,
                               {
@@ -1366,6 +1425,34 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                         >
                           Add Allowance
                         </Button>
+                        {selectedAllowances.length > 0 && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              const curGrade = String(form.grade ?? 'G4').trim().toUpperCase();
+                              const updated = selectedAllowances.map((sa) => {
+                                const master = masterConfigs.allowances.find((a) => a.id === sa.masterAllowanceId);
+                                const ga = masterConfigs.gradeAllowances.find(
+                                  (r) =>
+                                    r.isActive &&
+                                    r.gradeCode.toUpperCase() === curGrade &&
+                                    r.masterAllowanceId === sa.masterAllowanceId
+                                );
+                                return {
+                                  ...sa,
+                                  amountBhd: ga ? ga.amountBhd : master?.defaultAmountBhd ?? sa.amountBhd,
+                                };
+                              });
+                              setSelectedAllowances(updated);
+                              syncAllowanceTotalsToForm(updated);
+                              toast.info('Applied Grade Rates', `Recalculated allowance amounts for Grade ${curGrade} (fallback to Master Default where unspecified).`);
+                            }}
+                          >
+                            Apply Grade {String(form.grade ?? 'G4')} Rates
+                          </Button>
+                        )}
                       </div>
                     </div>
 
@@ -1376,28 +1463,42 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                             <tr>
                               <th>Allowance</th>
                               <th>Category</th>
+                              <th>Rate Source (Grade vs Fallback)</th>
                               <th>Leave Period Policy</th>
                               <th>Monthly Amount (BHD)</th>
                               <th />
                             </tr>
                           </thead>
                           <tbody>
-                            {selectedAllowances.map((item, idx) => (
-                              <tr key={item.masterAllowanceId || idx}>
-                                <td>
-                                  <strong>{item.allowanceName}</strong>{' '}
-                                  <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
-                                    ({item.allowanceCode})
-                                  </span>
-                                </td>
-                                <td>
-                                  <Badge variant="info">{item.category}</Badge>
-                                </td>
-                                <td>
-                                  <Badge variant={item.applicableDuringLeave ? 'success' : 'warning'}>
-                                    {item.applicableDuringLeave ? 'Applicable During Leave' : 'Not Paid During Leave'}
-                                  </Badge>
-                                </td>
+                            {selectedAllowances.map((item, idx) => {
+                              const curGrade = String(form.grade ?? 'G4').trim().toUpperCase();
+                              const gaRule = masterConfigs.gradeAllowances.find(
+                                (r) =>
+                                  r.isActive &&
+                                  r.gradeCode.toUpperCase() === curGrade &&
+                                  r.masterAllowanceId === item.masterAllowanceId
+                              );
+                              return (
+                                <tr key={item.masterAllowanceId || idx}>
+                                  <td>
+                                    <strong>{item.allowanceName}</strong>{' '}
+                                    <span style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                                      ({item.allowanceCode})
+                                    </span>
+                                  </td>
+                                  <td>
+                                    <Badge variant="info">{item.category}</Badge>
+                                  </td>
+                                  <td>
+                                    <Badge variant={gaRule ? 'primary' : 'info'}>
+                                      {gaRule ? `Grade ${curGrade} Rate (BHD ${gaRule.amountBhd})` : 'Master Default Fallback'}
+                                    </Badge>
+                                  </td>
+                                  <td>
+                                    <Badge variant={item.applicableDuringLeave ? 'success' : 'warning'}>
+                                      {item.applicableDuringLeave ? 'Applicable During Leave' : 'Not Paid During Leave'}
+                                    </Badge>
+                                  </td>
                                 <td style={{ maxWidth: 150 }}>
                                   <NumberInput
                                     useGlobalCurrency
@@ -1428,7 +1529,8 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                                   />
                                 </td>
                               </tr>
-                            ))}
+                            );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -3385,6 +3487,15 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
     isActive: true,
   });
 
+  // Grade Allowance Matrix Modal
+  const [gaModal, setGaModal] = useState(false);
+  const [gaForm, setGaForm] = useState<Partial<MasterGradeAllowanceItem>>({
+    gradeCode: 'G4',
+    masterAllowanceId: 1,
+    amountBhd: 200,
+    isActive: true,
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <Tabs
@@ -3577,6 +3688,55 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
               </div>
             ),
           },
+          {
+            id: 'mc-grade-allowances',
+            label: `5. Grade Allowance Matrix (${configs.gradeAllowances?.length ?? 0})`,
+            content: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: '0.84rem', color: 'var(--ug-muted)' }}>
+                    Define grade-specific allowance amounts (e.g., G1 vs G4 Housing). Any Grade + Allowance combination not specified here automatically falls back to Master Allowance <strong>Default Amount (BHD)</strong>.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => {
+                      const defGrade = configs.grades[0]?.gradeCode || 'G4';
+                      const defAlw = configs.allowances[0]?.id || 1;
+                      setGaForm({
+                        gradeCode: defGrade,
+                        masterAllowanceId: defAlw,
+                        amountBhd: configs.allowances[0]?.defaultAmountBhd ?? 100,
+                        isActive: true,
+                      });
+                      setGaModal(true);
+                    }}
+                  >
+                    Add Grade Allowance Rule
+                  </Button>
+                </div>
+                <DataTable
+                  columns={[
+                    { key: 'gradeCode', header: 'Grade', sortable: true, render: (r) => <Badge variant="primary">{r.gradeCode}</Badge> },
+                    { key: 'allowanceName', header: 'Allowance', sortable: true, render: (r) => `${r.allowanceName} (${r.allowanceCode})` },
+                    { key: 'category', header: 'Category', render: (r) => <Badge variant="info">{r.category}</Badge> },
+                    { key: 'amountBhd', header: 'Grade Rate (BHD)', sortable: true, render: (r) => `BHD ${r.amountBhd}` },
+                    { key: 'isActive', header: 'Status', render: (r) => <Badge variant={r.isActive ? 'success' : 'warning'}>{r.isActive ? 'Active' : 'Inactive'}</Badge> },
+                  ] as DataColumn<MasterGradeAllowanceItem>[]}
+                  data={configs.gradeAllowances || []}
+                  pageSize={10}
+                  actions={(row) => (
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                      <Button type="button" size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => { setGaForm(row); setGaModal(true); }}>Edit</Button>
+                      <Button type="button" size="sm" variant="danger-ghost" icon={<Trash2 size={13} />} onClick={async () => { await deleteMasterGradeAllowanceApi(row.id, staffId); await onChanged(); toast.info('Grade Allowance Deleted', `${row.gradeCode} • ${row.allowanceName}`); }} />
+                    </div>
+                  )}
+                />
+              </div>
+            ),
+          },
         ]}
       />
 
@@ -3585,6 +3745,8 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
         open={natModal}
         onClose={() => setNatModal(false)}
         title={natForm.id ? 'Edit Master Nationality' : 'Add Master Nationality'}
+        size="lg"
+        minBodyHeight={300}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setNatModal(false)}>Cancel</Button>
@@ -3612,6 +3774,8 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
         open={jtModal}
         onClose={() => setJtModal(false)}
         title={jtForm.id ? 'Edit Master Job Title' : 'Add Master Job Title'}
+        size="lg"
+        minBodyHeight={340}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setJtModal(false)}>Cancel</Button>
@@ -3638,6 +3802,8 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
         open={grModal}
         onClose={() => setGrModal(false)}
         title={grForm.id ? 'Edit Master Grade' : 'Add Master Grade'}
+        size="lg"
+        minBodyHeight={280}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setGrModal(false)}>Cancel</Button>
@@ -3665,6 +3831,8 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
         open={alwModal}
         onClose={() => setAlwModal(false)}
         title={alwForm.id ? 'Edit Allowance Policy' : 'Add Allowance Policy'}
+        size="lg"
+        minBodyHeight={340}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setAlwModal(false)}>Cancel</Button>
@@ -3693,6 +3861,58 @@ const MasterConfigurationsManager: React.FC<MasterConfigurationsManagerProps> = 
           <SwitchToggle label="Active in Dropdowns" checked={Boolean(alwForm.isActive ?? true)} onChange={(c) => setAlwForm({ ...alwForm, isActive: c })} />
         </div>
       </Modal>
+
+      {/* Grade Allowance Matrix Modal */}
+      <Modal
+        open={gaModal}
+        onClose={() => setGaModal(false)}
+        title={gaForm.id ? 'Edit Grade Allowance Rule' : 'Add Grade Allowance Rule'}
+        size="lg"
+        minBodyHeight={340}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setGaModal(false)}>Cancel</Button>
+            <Button type="button" variant="primary" icon={<Save size={14} />} onClick={async () => {
+              await saveMasterGradeAllowanceApi(gaForm, staffId);
+              setGaModal(false);
+              await onChanged();
+              toast.success('Grade Allowance Saved', `${gaForm.gradeCode} — BHD ${gaForm.amountBhd}`);
+            }}>Save</Button>
+          </>
+        }
+      >
+        <div className="ug-grid-2">
+          <SelectControl
+            label="Grade"
+            searchable
+            clearable={false}
+            options={configs.grades.map((g) => ({ value: g.gradeCode, label: `${g.gradeCode} — ${g.gradeName}` }))}
+            value={gaForm.gradeCode || 'G4'}
+            onChange={(v) => setGaForm({ ...gaForm, gradeCode: String(v) })}
+          />
+          <SelectControl
+            label="Master Allowance"
+            searchable
+            clearable={false}
+            options={configs.allowances.map((a) => ({ value: String(a.id), label: `${a.allowanceName} (Fallback: BHD ${a.defaultAmountBhd})` }))}
+            value={String(gaForm.masterAllowanceId ?? configs.allowances[0]?.id ?? 1)}
+            onChange={(v) => setGaForm({ ...gaForm, masterAllowanceId: Number(v) })}
+          />
+          <NumberInput
+            label="Allowance Amount for Grade (BHD)"
+            useGlobalCurrency
+            value={String(gaForm.amountBhd ?? 0)}
+            onChange={(e) => setGaForm({ ...gaForm, amountBhd: Number(e.target.value) || 0 })}
+          />
+          <div style={{ paddingTop: 22 }}>
+            <SwitchToggle
+              label="Active Grade Rule"
+              checked={Boolean(gaForm.isActive ?? true)}
+              onChange={(c) => setGaForm({ ...gaForm, isActive: c })}
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
@@ -3713,6 +3933,7 @@ export const OrgAndRbacGovernancePage: React.FC<M1SharedProps> = ({ staffId }) =
     jobTitles: [],
     grades: [],
     allowances: [],
+    gradeAllowances: [],
   });
 
   const loadAll = async () => {
