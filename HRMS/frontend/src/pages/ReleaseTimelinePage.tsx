@@ -52,27 +52,111 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
-    id: 'rel-300',
-    version: '3.0.0',
-    type: 'Major',
+    id: 'rel-320',
+    version: '3.2.0',
+    type: 'Minor',
     revision: 1,
-    title: 'Milestone 1 Deliverable (D-HRMS-M1) + 100% Dynamic DB Menus + Admin/User Customizable Dashboard',
-    completionDate: '2026-12-04',
+    title: 'Application Users Governance, Employee Master Verification & Searchable Accordion',
+    completionDate: '2026-12-12',
     branch: 'main',
     author: 'Ajit',
     description:
-      'Completed SLA Milestone 1 (D-HRMS-M1): 5 Business Units & 4 CR organizational hierarchy, extensible Departments (FrontLine/BackOffice/Manufacturing), Multi-Tenant RBAC Matrix with field-level salary & document confidentiality (Req 3.8.01 & 3.8.07), full Bahrain & Kuwait Employee Master, Bulk Employee Spreadsheet Validator with downloadable CSV error report (Req 3.1.10), Document Expiry & Versioning Control + ESS Profile Change Approval Queue (Req 3.1.01–3.1.07), Employee History Timeline, and published Loaded Hourly Labour Rate REST API (/api/v1/milestone1/loaded-rates: Base + EOSB Art. 116/51 + Leave + Air Ticket + Bahrain SIO / Kuwait PIFSS). Delivered 100% SQL Server Dynamic Navigation Menus (dbo.NavigationMenus + dbo.UserMenuLayouts) with Create/Edit/Delete & Drag-and-Drop reordering, plus Admin KPI/Custom Graph Studio (dbo.DashboardWidgets) and User Drag-and-Drop Dashboard Block Rearrangement (dbo.UserDashboardLayouts).',
+      'Renamed Application Settings Tab 6 management from Employees to "Application Users & Branch Assignments" (Add User, Assign Users, Edit/Disable/Delete User) to clearly separate login accounts (dbo.AppUsers) from HR personnel records (dbo.Employees). Removed automatic Default Branch pre-selection so admins and users explicitly select a default branch only when needed. Enforced mandatory Employee Master lookup on Add User: blocks duplicate user creation if already registered, prompts to create missing staff in Employee Master first, automatically fetches English/Arabic Name, Corporate Email, and OTP Mobile from Employee Master, and provides live Staff ID type-ahead plus a collapsed-by-default searchable Accordion for large workforces.',
+    tags: [
+      'Application Users (Tab 6)',
+      'Employee Master Auto-Fetch',
+      'Duplicate User Restriction',
+      'Searchable Lookup Accordion',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-12',
+        note: 'Renamed Tab 6 to Application Users, removed auto-default branch selection, enforced Employee Master lookup & duplicate check with auto-fetch, and added collapsed searchable Accordion',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
+    id: 'rel-311',
+    version: '3.1.1',
+    type: 'Patch',
+    revision: 1,
+    title: 'Fully Responsive Bento Dashboard, Mobile Header Polish & RBAC Architecture Guide (DOC-SEC-007)',
+    completionDate: '2026-12-10',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Rebuilt CustomizableDashboardPage grid and charts to adapt cleanly across Desktop (12-column), Small Laptop (901–1220px, 2 KPIs per row beside sidebar), Tablet Portrait (581–900px, 2-col KPIs + full-width charts), and Mobile Phones (<= 580px, 360px, 390x844px single-column full-width stack with fluid KPI typography, horizontally scrollable bar charts, proportional line SVGs, wrapped donut legends, and 100%-width filter controls). Fixed AppShell header overflow on narrow viewports with viewport-safe Branch Dropdown sizing and quick Dark/Light, EN/AR Language, Manual, Settings, and Customize buttons inside the mobile drawer. Published DOC-SEC-007 (Role-Based Access Control Architecture & Admin Guide in MD & PDF) and Follow-up Reply V2 PDF.',
+    tags: [
+      'Responsive Dashboard',
+      'Mobile & Tablet Breakpoints',
+      'RBAC Guide (DOC-SEC-007)',
+      'Follow-up Reply V2 PDF',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-10',
+        note: 'Delivered responsive Dashboard Bento breakpoints & chart scrolling, mobile header compact layout, and DOC-SEC-007 RBAC Architecture & Administration Guide (MD + PDF)',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
+    id: 'rel-310',
+    version: '3.1.0',
+    type: 'Minor',
+    revision: 1,
+    title: 'Client Follow-up V1 (CR 7.1–12), PROMPT ERP Header Parity, Favourites, Default Branch & Strict Dialogs',
+    completionDate: '2026-12-08',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Delivered all Client Follow-up Change Requests V1 (Items 7.1–12): single-line copyright footer and 50% / 50% equal desktop Sign-In split, mobile-only "Open Attendance Check-In immediately" toggle, 390x844px balanced mobile header with chip scroll button, exact PROMPT ERP button tokens (#9E007E / #78005F / WCAG AA #B02E8C), SMS-only One-Time Code flow with OTP_TESTING_DISPLAY_ENABLED hidden from UI and locked false in Production, first-time Branch Selection with Search & removed "Remember my choice", interactive Header Branch Dropdown with SQL-persisted "Set as default branch" star, Header Favourites Star + Favorite Menus drawer + per-page Star backed by dbo.UserFavoriteMenus, branch-tagged Recent Menus with "Clear all" and auto-branch switching, Live Company/Branch/Business Unit/Role Dashboard filtering, today’s current date ScheduleCalendar default, and strict Modal Dialog Windows (no accidental outside-click close).',
+    tags: [
+      'Client Follow-up CR 7.1–12',
+      'Favourites & Default Branch ★',
+      'Live Filtered Dashboard',
+      'Strict Dialog Modals',
+    ],
+    revisions: [
+      {
+        revNumber: 1,
+        date: '2026-12-08',
+        note: 'Completed Follow-up V1 CR 7.1–12, dbo.UserFavoriteMenus, SMS-only OTP hardening, Default Branch Star, Live Dashboard SQL filters, and strict Dialog Window modals',
+        author: 'Ajit',
+      },
+    ],
+  },
+  {
+    id: 'rel-300',
+    version: '3.0.0',
+    type: 'Major',
+    revision: 2,
+    title: 'Milestone 1 Deliverable (D-HRMS-M1) + 100% Dynamic DB Menus + Admin/User Customizable Dashboard',
+    completionDate: '2026-12-07',
+    branch: 'main',
+    author: 'Ajit',
+    description:
+      'Completed SLA Milestone 1 (D-HRMS-M1): extensible Business Units (Profit Centres), Function Classes (Add/Edit/Deactivate/Delete), Legal Entity (CR) hierarchy, Departments (FrontLine/BackOffice/Manufacturing), Multi-Tenant RBAC Matrix with field-level salary & document confidentiality (Req 3.8.01 & 3.8.07), full Bahrain & Kuwait Employee Master including GOSI/SIO, LMRA Work Permit & monthly fee, Air Ticket entitlement (years + cabin class), Policy download/signature upload & Topaz/signature pad support, inline & registry Visa/Passport/CPR/LMRA/Custom-Titled "Other" documents with Avl availability tracking & short-code glossary tooltips, Bulk Employee Spreadsheet Validator with downloadable CSV error report (Req 3.1.10), Employee History Timeline, and published Loaded Hourly Labour Rate REST API (/api/v1/milestone1/loaded-rates: Base + EOSB Art. 116/51 + Leave + Air Ticket + Bahrain SIO / Kuwait PIFSS). Delivered 100% SQL Server Dynamic Navigation Menus (dbo.NavigationMenus + dbo.UserMenuLayouts) and Customizable Draggable Dashboard.',
     tags: [
       'Milestone 1 (D-HRMS-M1)',
+      'GOSI / LMRA / Ticket & Docs Avl',
       'Loaded Hourly Rate API',
-      'Dynamic DB Menus & Drag-Drop',
-      'Custom Dashboard KPIs & Graphs',
+      'Dynamic DB Menus & Dashboard',
     ],
     revisions: [
       {
         revNumber: 1,
         date: '2026-12-04',
-        note: 'Delivered Milestone 1 Employee Master, 5-BU/4-CR Org & RBAC, Bulk Spreadsheet Validator, Loaded Hourly Rate API, Dynamic Menu Builder, and Customizable Draggable Dashboard',
+        note: 'Delivered Milestone 1 Employee Master, Org & RBAC, Bulk Spreadsheet Validator, Loaded Hourly Rate API, Dynamic Menu Builder, and Customizable Draggable Dashboard',
+        author: 'Ajit',
+      },
+      {
+        revNumber: 2,
+        date: '2026-12-07',
+        note: 'Added Function Classes CRUD tab, GOSI/SIO, LMRA permit/fee, Air Ticket cycle & class, Policy signature upload/pad, Inline Visa/Passport/CPR/Other Docs with Avl & attachments, and Short-Code (?) glossary',
         author: 'Ajit',
       },
     ],
