@@ -24,6 +24,7 @@ import {
 import {
   Building2,
   CheckCircle2,
+  Code2,
   Download,
   ExternalLink,
   Eye,
@@ -36,6 +37,7 @@ import {
   Plus,
   Power,
   Save,
+  Table2,
   Trash2,
   Upload,
   UserPlus,
@@ -2003,6 +2005,7 @@ HR-102,Duplicate,CodeTest,اختبار مكرر,invalid-email,3900,Bahraini,Bahr
 export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staffId }) => {
   const toast = useToast();
   const [csvText, setCsvText] = useState<string>(SAMPLE_UAT_CSV);
+  const [viewMode, setViewMode] = useState<'table' | 'raw'>('table');
   const [result, setResult] = useState<BulkEmployeeImportResult | null>(null);
   const [running, setRunning] = useState<boolean>(false);
   const [templateMeta, setTemplateMeta] = useState<{
@@ -2108,7 +2111,19 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
     });
   };
 
-  const runValidationOrCommit = async (commit: boolean) => {
+    const parsedPreviewRows = useMemo(() => parseCsvRows(csvText), [csvText]);
+    const errorsByRow = useMemo(() => {
+      const map = new Map<number, BulkEmployeeImportResult['errors']>();
+      if (!result?.errors) return map;
+      for (const err of result.errors) {
+        const list = map.get(err.rowNumber) ?? [];
+        list.push(err);
+        map.set(err.rowNumber, list);
+      }
+      return map;
+    }, [result]);
+
+    const runValidationOrCommit = async (commit: boolean) => {
     const parsed = parseCsvRows(csvText);
     if (parsed.length === 0) {
       toast.warning('Empty Spreadsheet', 'Paste or upload at least 1 employee data row.');
@@ -2200,12 +2215,162 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
           </div>
         }
       >
-        <TextArea
-          label="CSV Spreadsheet Content (Pre-loaded with 2 Valid Rows + 1 Intentional Multi-Error Row for UAT Verification)"
-          rows={6}
-          value={csvText}
-          onChange={(e) => setCsvText(e.target.value)}
-        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ug-text)' }}>
+                CSV Spreadsheet Content (Pre-loaded with 2 Valid Rows + 1 Intentional Multi-Error Row for UAT Verification)
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ug-muted)' }}>
+                {parsedPreviewRows.length} data row(s) loaded &bull; Switch between readable Table View and editable Raw CSV View anytime.
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'inline-flex',
+                gap: 4,
+                padding: 3,
+                borderRadius: 8,
+                background: 'var(--ug-surface-alt)',
+                border: '1px solid var(--ug-border)',
+              }}
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'table' ? 'primary' : 'ghost'}
+                icon={<Table2 size={14} />}
+                onClick={() => setViewMode('table')}
+              >
+                Table View
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'raw' ? 'primary' : 'ghost'}
+                icon={<Code2 size={14} />}
+                onClick={() => setViewMode('raw')}
+              >
+                Raw View
+              </Button>
+            </div>
+          </div>
+
+          {viewMode === 'table' ? (
+            parsedPreviewRows.length === 0 ? (
+              <Alert variant="warning" title="No Spreadsheet Rows Found">
+                Upload a <code>.csv</code> file or switch to <strong>Raw View</strong> to paste CSV rows.
+              </Alert>
+            ) : (
+              <div className="ug-table-wrap" style={{ maxHeight: 340, overflow: 'auto', border: '1px solid var(--ug-border)', borderRadius: 10 }}>
+                <table className="ug-table" style={{ whiteSpace: 'nowrap' }}>
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      {result && <th>Validation</th>}
+                      <th>Emp Code</th>
+                      <th>Name (EN / AR)</th>
+                      <th>Email &amp; Mobile</th>
+                      <th>Nationality / Jurisdiction</th>
+                      <th>CPR / Passport</th>
+                      <th>CR / Branch / BU / Dept</th>
+                      <th>Class / Job Title / Grade</th>
+                      <th>Joining Date</th>
+                      <th>Basic</th>
+                      <th>Housing</th>
+                      <th>Transport</th>
+                      <th>Other</th>
+                      <th>IBAN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parsedPreviewRows.map((row) => {
+                      const rowErrors = errorsByRow.get(row.rowNumber) ?? [];
+                      const hasErrors = rowErrors.length > 0;
+                      return (
+                        <tr
+                          key={row.rowNumber}
+                          style={
+                            result && hasErrors
+                              ? { background: 'rgba(239, 68, 68, 0.06)' }
+                              : undefined
+                          }
+                        >
+                          <td>
+                            <strong>#{row.rowNumber}</strong>
+                          </td>
+                          {result && (
+                            <td>
+                              {hasErrors ? (
+                                <Badge variant="danger">{rowErrors.length} Error(s)</Badge>
+                              ) : (
+                                <Badge variant="success">Valid</Badge>
+                              )}
+                            </td>
+                          )}
+                          <td>
+                            <strong style={{ color: 'var(--ug-primary)' }}>{row.employeeCode || '—'}</strong>
+                          </td>
+                          <td>
+                            <div>{`${row.firstName} ${row.lastName}`.trim() || '—'}</div>
+                            {row.fullNameAr && (
+                              <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>{row.fullNameAr}</div>
+                            )}
+                          </td>
+                          <td>
+                            <div>{row.email || '—'}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>{row.mobileNumber || '—'}</div>
+                          </td>
+                          <td>
+                            {row.nationality || '—'} ({row.jurisdiction || '—'})
+                          </td>
+                          <td>
+                            <div>CPR: {row.cprOrCivilId || '—'}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>PP: {row.passportNumber || '—'}</div>
+                          </td>
+                          <td>
+                            <div>{row.companyCode || '—'} &bull; {row.branchCode || '—'}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                              {row.businessUnitCode || '—'} &bull; {row.departmentCode || '—'}
+                            </div>
+                          </td>
+                          <td>
+                            <div>{row.jobTitle || '—'}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ug-muted)' }}>
+                              {row.functionClass || '—'} &bull; Grade {row.grade || '—'}
+                            </div>
+                          </td>
+                          <td>{row.joiningDate || '—'}</td>
+                          <td>{row.basicSalaryBhd.toFixed(3)}</td>
+                          <td>{row.housingAllowanceBhd.toFixed(3)}</td>
+                          <td>{row.transportAllowanceBhd.toFixed(3)}</td>
+                          <td>{(row.otherAllowanceBhd ?? 0).toFixed(3)}</td>
+                          <td style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{row.ibanNumber || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : (
+            <TextArea
+              label="Raw CSV Data (Editable)"
+              rows={7}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+            />
+          )}
+        </div>
 
         {result && (
           <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>

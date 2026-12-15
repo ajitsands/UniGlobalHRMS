@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROMPT HRMS — Milestone 1 (D-HRMS-M1) Completion &amp; Client Submission • SaNDS Lab &amp; UniGlobal</title>
+  <style>
+    :root {
+      --navy: #0a2540;
+      --brand: #9e007e;
+      --brand-soft: #fdf2fa;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --border: #e2e8f0;
+      --bg-alt: #f8fafc;
+      --emerald: #047857;
+      --emerald-bg: #ecfdf5;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --blue: #0369a1;
+      --blue-bg: #f0f9ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      color: var(--slate-700);
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 14mm 15mm 14mm;
+    }
+
+    .doc-wrapper {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0a2540 0%, #5b0c4d 62%, #9e007e 100%);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+
+    .doc-badge {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .hero-header h1 {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .hero-header p {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.88);
+      margin-bottom: 12px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 10px;
+    }
+
+    .meta-item strong {
+      display: block;
+      font-size: 8.8px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: rgba(255, 255, 255, 0.75);
+      margin-bottom: 2px;
+    }
+
+    h2 {
+      font-size: 13.5px;
+      color: var(--navy);
+      border-bottom: 2px solid var(--brand);
+      padding-bottom: 4px;
+      margin: 15px 0 9px 0;
+      page-break-after: avoid;
+    }
+
+    p { margin-bottom: 7px; }
+
+    ul { margin: 4px 0 8px 18px; }
+    li { margin-bottom: 3px; }
+
+    code {
+      font-family: Consolas, 'Cascadia Code', monospace;
+      font-size: 9.6px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid #e2e8f0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 10px;
+    }
+
+    th {
+      background: #0a2540;
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-weight: 600;
+      border: 1px solid #0a2540;
+    }
+
+    td {
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: var(--bg-alt);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1.5px 7px;
+      border-radius: 999px;
+      font-size: 8.8px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill-green { background: var(--emerald-bg); color: var(--emerald); border: 1px solid #a7f3d0; }
+    .pill-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid #bae6fd; }
+    .pill-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid #fde68a; }
+    .pill-brand { background: var(--brand-soft); color: var(--brand); border: 1px solid #f5d0fe; }
+
+    .module-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-left: 3.5px solid var(--brand);
+      border-radius: 7px;
+      padding: 9px 11px;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .signoff-box {
+      border: 1px solid var(--border);
+      background: var(--bg-alt);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      page-break-inside: avoid;
+    }
+
+    .footer-note {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      color: var(--slate-500);
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-wrapper">
+    <div class="hero-header">
+      <span class="doc-badge">Milestone 1 Completion &amp; UAT Submission &bull; D-HRMS-M1</span>
+      <h1>PROMPT HRMS &mdash; Milestone 1 Completion Dossier</h1>
+      <p>Core Architecture, Multi-Entity Organization &amp; Employee Master, Document Lifecycle, Field-Level RBAC, Bulk Importer &amp; Loaded Hourly Labour Rate API</p>
+      <div class="meta-grid">
+        <div class="meta-item"><strong>Client Organization</strong>UniGlobal Consultancy Services W.L.L.</div>
+        <div class="meta-item"><strong>Engineering Partner</strong>SaNDS Lab Middle East W.L.L.</div>
+        <div class="meta-item"><strong>Target Deliverable</strong>Milestone 1 (<code>D-HRMS-M1</code>)</div>
+        <div class="meta-item"><strong>Submission Date</strong>15 Dec 2026 &bull; Suite <code>v3.3.0</code></div>
+      </div>
+    </div>
+
+    <h2>1. Executive Summary &amp; SLA Acceptance Gates</h2>
+    <p>
+      <strong>Milestone 1 (<code>D-HRMS-M1</code>)</strong> of <strong>PROMPT HRMS (UniGlobal Suite)</strong> is complete and
+      submitted for Client User Acceptance Testing (<strong>UAT</strong>) sign-off. Built on a Clean Architecture stack
+      (<strong>ASP.NET Core 8 Web API</strong>, <strong>EF Core + Dapper</strong>, <strong>SQL Server 2022</strong>, and a
+      bilingual <strong>React 19 / TypeScript</strong> SPA), all Milestone 1 contractual acceptance gates are verified and live:
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 215px;">SLA Acceptance Gate (<code>D-HRMS-M1</code>)</th>
+          <th>Implemented Verification Evidence</th>
+          <th style="width: 105px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Clean Architecture &amp; SQL Server 2022 Schema</strong></td>
+          <td><code>HRMS.Domain</code>, <code>Application</code>, <code>Infrastructure</code>, <code>API</code>; idempotent startup DDL (<code>Program.cs</code>); Swagger/OpenAPI (<code>/swagger</code>) &amp; DB health check (<code>/api/v1/health</code>)</td>
+          <td><span class="pill pill-green">Verified &amp; Live</span></td>
+        </tr>
+        <tr>
+          <td><strong>Employee Master Schema &amp; Org Hierarchy</strong></td>
+          <td>4 Legal Entities (CRs), 5 Business Units (Profit Centres), Function Classes, Departments, bilingual Bahrain &amp; Kuwait Employee Master, and Master Configs (Nationalities, Job Titles, Grades, Allowances &amp; Grade Allowance Matrix)</td>
+          <td><span class="pill pill-green">Ready for UAT</span></td>
+        </tr>
+        <tr>
+          <td><strong>Bulk Employee Spreadsheet Validator</strong></td>
+          <td>Downloadable 23-column UTF-8 BOM CSV template, RFC-4180 parser, row-by-row SQL Server integrity validation, downloadable <code>.csv</code> error report &amp; DB commit (<code>/api/v1/milestone1/employees/validate-import</code>)</td>
+          <td><span class="pill pill-green">Verified &amp; Live</span></td>
+        </tr>
+        <tr>
+          <td><strong>Loaded Hourly Labour Rate API</strong></td>
+          <td>3-decimal statutory hourly cost engine (Base + Allowances + EOSB + Leave + Air Ticket + Employer SIO/PIFSS + LMRA Fee &divide; Monthly Hours) consumable at <code>/api/v1/milestone1/loaded-rates</code></td>
+          <td><span class="pill pill-green">Verified &amp; Live</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Delivered Milestone 1 Modules &amp; Platform Capabilities</h2>
+
+    <div class="module-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>2.1 Multi-Entity Org Structure (<code>Req 3.6.01, 3.6.04, 3.6.05</code>)</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>4 Legal Entities (Commercial Registrations) &amp; multi-branch directory with explicit branch assignment &amp; header switcher.</li>
+          <li>5 expandable Business Units (Profit Centres), Departments, and Function Classes (<em>Front Line, Shared Back Office, Operations</em>).</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2.2 Dual Auth, Users &amp; Portal Access</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>Password + SMS One-Time Code authentication, EN/AR login, and explicit Default Branch routing.</li>
+          <li>Application Users separated from Employee Master with duplicate prevention &amp; collapsed Accordion search.</li>
+          <li>SuperAdmin Service Portal Access Policy (<code>AllByDefault</code> vs <code>IndividualPermission</code>) enforced on login &amp; ESS.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2.3 Unified Employee Master &amp; Master Configs</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>Bahrain (GOSI/SIO + LMRA) &amp; Kuwait (PIFSS) statutory fields, contracts, air ticket cycle/class, emergency contacts, qualifications, medical &amp; WPS IBAN.</li>
+          <li>Master dropdowns &amp; CRUD for <strong>Nationalities</strong>, <strong>Job Titles</strong>, <strong>Grades</strong>, and <strong>Allowances</strong> (with <code>ApplicableDuringLeave</code> rules).</li>
+          <li><strong>Grade Allowance Matrix:</strong> Grade-based allowance rates with automatic fallback to <code>DefaultAmountBhd</code> when unspecified.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2.4 Documents, Versioning &amp; ESS (<code>Req 3.1.01–07</code>)</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>Employee &amp; Dependant documents (CPR, Passport, Visa, LMRA, GOSI/SIO, Contract, Medical, and custom <em>Other</em> titles with <code>Avl</code> flag).</li>
+          <li>Automatic prior-version retention, expiry severity badges, renewal cost/status tracking, file attachments &amp; chronological Employee Timeline.</li>
+          <li>ESS personal data change request submission &amp; HR approval queue.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2.5 Bulk CSV Importer &amp; Loaded Rate API (<code>3.1.10</code>)</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>Downloadable 23-column CSV template pre-filled with live system codes + RFC-4180 CSV parser &amp; downloadable validation error report.</li>
+          <li>Loaded Hourly Labour Rate dashboard &amp; JSON REST API filtered by Business Unit &amp; Jurisdiction for PROMPT CRM / ERP consumption.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2.6 RBAC, Audit Trail &amp; Platform Governance (<code>3.8</code>)</span>
+          <span class="pill pill-green">Completed</span>
+        </div>
+        <ul>
+          <li>Database-driven <code>RbacRolePermissions</code> enforcing <strong>Field-Level Salary Masking</strong> (<code>3.8.01</code>) &amp; restricted documents (<code>3.8.07</code>).</li>
+          <li>EF Core <code>DataAuditLogs</code> (old/new values, blob redaction), <code>UserInteractionLogs</code>, and in-app Audit Viewer (<code>3.8.02</code>).</li>
+          <li>Dynamic SQL Menus, SQL Dashboard KPIs (<code>dash_sp*</code> / <code>dash_view*</code>), Company Logo Scope &amp; Scrollable Release Timeline.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>3. Cross-Phase SLA Alignment (Items Scheduled for Milestones 2&ndash;4)</h2>
+    <p>
+      To maintain full transparency against the complete 92-requirement specification, the following items are tied to
+      upcoming modules in Milestones 2&ndash;4 per the signed SLA schedule:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 90px;">Req Ref</th>
+          <th>Capability Description</th>
+          <th style="width: 135px;">Target SLA Milestone</th>
+          <th>Current Milestone 1 Baseline</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>3.1.02</code></td>
+          <td>Self-service Payslip &amp; Dynamic HR Letter generation/download</td>
+          <td><span class="pill pill-blue">Milestone 3 &amp; 4</span></td>
+          <td>Document &amp; attachment downloads active; Payslip/Letter templates delivered in M3/M4</td>
+        </tr>
+        <tr>
+          <td><code>3.1.04</code></td>
+          <td>Automated background Email/SMS expiry alert scheduler</td>
+          <td><span class="pill pill-blue">Milestone 4</span></td>
+          <td>Live UI expiry alerts &amp; <code>dash_sp_DocumentComplianceAlerts</code> active; background Hangfire notifications in M4</td>
+        </tr>
+        <tr>
+          <td><code>3.6.02 / 03</code></td>
+          <td>5 BU Shared Back-Office Overhead GL Apportionment &amp; transfer UI</td>
+          <td><span class="pill pill-blue">Milestone 4</span></td>
+          <td>Org hierarchy, Function Classes &amp; transfer audit logs live in M1</td>
+        </tr>
+        <tr>
+          <td><code>3.8.03 / 04 / 06</code></td>
+          <td>Approval delegation, PDPL consent workflows &amp; 4-eyes payroll lock</td>
+          <td><span class="pill pill-amber">Milestones 2&ndash;4</span></td>
+          <td>RBAC permission framework active; payroll/leave workflows delivered in M2&ndash;M4</td>
+        </tr>
+        <tr>
+          <td><em>Security Gate</em></td>
+          <td>Full JWT Bearer token validation middleware across all API controllers</td>
+          <td><span class="pill pill-brand">Pre-Go-Live Gate</span></td>
+          <td>Role-scoped access &amp; HTTPS reverse proxy active; JWT middleware scheduled prior to public launch</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>4. Engineering Verification &amp; Client UAT Sign-Off</h2>
+    <p>
+      <strong>Build &amp; Deployment Verification (15 December 2026):</strong> Backend <code>.NET 8</code> Release &amp; Debug
+      builds (<code>0</code> warnings, <code>0</code> errors), Frontend TypeScript &amp; Vite build (<code>0</code> errors),
+      Git commit <code>b4b4f8c</code> pushed to <code>main</code>, and SQL Server schema/seeds verified live
+      (<code>12</code> Nationalities, <code>7</code> Job Titles, <code>6</code> Grades, <code>5</code> Allowances,
+      <code>12</code> Grade Allowance Rules, <code>4</code> <code>dash_sp_*</code> SPs, and <code>4</code> <code>dash_view_*</code> Views).
+    </p>
+
+    <div class="signoff-box">
+      <table style="margin: 0;">
+        <thead>
+          <tr>
+            <th>Role / Organization</th>
+            <th>Authorized Name</th>
+            <th>Signature</th>
+            <th style="width: 110px;">Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Client Sponsor</strong> &mdash; UniGlobal / Prompt Solutions</td>
+            <td style="height: 28px;"></td>
+            <td></td>
+            <td>____ / ____ / 2026</td>
+          </tr>
+          <tr>
+            <td><strong>HR / Operations Lead</strong> &mdash; Client UAT Verification</td>
+            <td style="height: 28px;"></td>
+            <td></td>
+            <td>____ / ____ / 2026</td>
+          </tr>
+          <tr>
+            <td><strong>Engineering Lead</strong> &mdash; SaNDS Lab Middle East W.L.L.</td>
+            <td style="height: 28px;"></td>
+            <td></td>
+            <td>____ / ____ / 2026</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="footer-note">
+      <span>PROMPT HRMS &bull; Milestone 1 Completion Dossier (DOC-M1-SUBMIT-2026)</span>
+      <span>UniGlobal Consultancy Services W.L.L. &bull; Engineered by SaNDS Lab Middle East W.L.L.</span>
+    </div>
+  </div>
+</body>
+</html>
