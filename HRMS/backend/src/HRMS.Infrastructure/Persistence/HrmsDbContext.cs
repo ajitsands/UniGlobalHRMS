@@ -40,6 +40,23 @@ public class HrmsDbContext : DbContext
     public DbSet<MasterGradeAllowance> MasterGradeAllowances => Set<MasterGradeAllowance>();
     public DbSet<EmployeeAllowanceItem> EmployeeAllowanceItems => Set<EmployeeAllowanceItem>();
 
+    // Milestone 2 (D-HRMS-M2): Shifts, Biometrics, Attendance & Leave
+    public DbSet<ShiftDefinition> ShiftDefinitions => Set<ShiftDefinition>();
+    public DbSet<EmployeeShiftAssignment> EmployeeShiftAssignments => Set<EmployeeShiftAssignment>();
+    public DbSet<DepartmentShiftAssignment> DepartmentShiftAssignments => Set<DepartmentShiftAssignment>();
+    public DbSet<ShiftRosterPlan> ShiftRosterPlans => Set<ShiftRosterPlan>();
+    public DbSet<ShiftRosterEmployee> ShiftRosterEmployees => Set<ShiftRosterEmployee>();
+    public DbSet<RamadanPeriod> RamadanPeriods => Set<RamadanPeriod>();
+    public DbSet<BiometricDevice> BiometricDevices => Set<BiometricDevice>();
+    public DbSet<EmployeeDeviceMapping> EmployeeDeviceMappings => Set<EmployeeDeviceMapping>();
+    public DbSet<BiometricRawPunch> BiometricRawPunches => Set<BiometricRawPunch>();
+    public DbSet<DailyAttendanceLog> DailyAttendanceLogs => Set<DailyAttendanceLog>();
+    public DbSet<AttendanceRegularizationRequest> AttendanceRegularizationRequests => Set<AttendanceRegularizationRequest>();
+    public DbSet<LeaveTypeConfig> LeaveTypes => Set<LeaveTypeConfig>();
+    public DbSet<EmployeeLeaveBalance> EmployeeLeaveBalances => Set<EmployeeLeaveBalance>();
+    public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
+    public DbSet<AttendancePeriodLock> AttendancePeriodLocks => Set<AttendancePeriodLock>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUiSettings>(e =>
@@ -420,6 +437,202 @@ public class HrmsDbContext : DbContext
             e.HasIndex(x => new { x.GradeCode, x.MasterAllowanceId }).IsUnique();
             e.Property(x => x.AmountBhd).HasPrecision(18, 3);
         });
+
+        modelBuilder.Entity<ShiftDefinition>(e =>
+        {
+            e.ToTable("ShiftDefinitions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ShiftCode).HasMaxLength(30).IsRequired();
+            e.HasIndex(x => x.ShiftCode).IsUnique();
+            e.Property(x => x.ShiftName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.ShiftNameAr).HasMaxLength(120);
+            e.Property(x => x.ShiftType).HasMaxLength(25);
+            e.Property(x => x.StartTime).HasMaxLength(10);
+            e.Property(x => x.EndTime).HasMaxLength(10);
+            e.Property(x => x.SplitSecondStartTime).HasMaxLength(10);
+            e.Property(x => x.SplitSecondEndTime).HasMaxLength(10);
+            e.Property(x => x.WorkingHoursPerDay).HasPrecision(6, 2);
+            e.Property(x => x.WorkingWeekPreset).HasMaxLength(25);
+            e.Property(x => x.RestDaysCsv).HasMaxLength(50);
+            e.Property(x => x.LatePenaltyPerHourFactor).HasPrecision(6, 2);
+            e.Property(x => x.RamadanReducedHours).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<EmployeeShiftAssignment>(e =>
+        {
+            e.ToTable("EmployeeShiftAssignments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AssignedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.EmployeeId, x.EffectiveFrom });
+        });
+
+        modelBuilder.Entity<DepartmentShiftAssignment>(e =>
+        {
+            e.ToTable("DepartmentShiftAssignments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AssignedBy).HasMaxLength(100);
+            e.HasIndex(x => new { x.DepartmentId, x.EffectiveFrom });
+        });
+
+        modelBuilder.Entity<ShiftRosterPlan>(e =>
+        {
+            e.ToTable("ShiftRosterPlans");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RosterCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.RosterCode).IsUnique();
+            e.Property(x => x.RosterName).HasMaxLength(150).IsRequired();
+            e.Property(x => x.ShiftSequenceJson).HasMaxLength(500);
+            e.Property(x => x.WeeklyOffDaysCsv).HasMaxLength(100);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.UpdatedBy).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<ShiftRosterEmployee>(e =>
+        {
+            e.ToTable("ShiftRosterEmployees");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ShiftRosterPlanId, x.EmployeeId }).IsUnique();
+        });
+
+        modelBuilder.Entity<RamadanPeriod>(e =>
+        {
+            e.ToTable("RamadanPeriods");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            e.Property(x => x.DailyCapHours).HasPrecision(6, 2);
+            e.Property(x => x.WeeklyCapHours).HasPrecision(6, 2);
+        });
+
+        modelBuilder.Entity<BiometricDevice>(e =>
+        {
+            e.ToTable("BiometricDevices");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DeviceCode).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.DeviceCode).IsUnique();
+            e.Property(x => x.DeviceName).HasMaxLength(120).IsRequired();
+            e.Property(x => x.BrandMake).HasMaxLength(40);
+            e.Property(x => x.ModelName).HasMaxLength(80);
+            e.Property(x => x.ConnectorMode).HasMaxLength(50);
+            e.Property(x => x.ConnectionProtocol).HasMaxLength(30);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.ApiEndpointUrl).HasMaxLength(260);
+            e.Property(x => x.ApiSecretKey).HasMaxLength(120);
+            e.Property(x => x.LocationLabel).HasMaxLength(120);
+            e.Property(x => x.LastSyncStatus).HasMaxLength(160);
+        });
+
+        modelBuilder.Entity<EmployeeDeviceMapping>(e =>
+        {
+            e.ToTable("EmployeeDeviceMappings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DeviceUserId).HasMaxLength(60).IsRequired();
+            e.HasIndex(x => new { x.DeviceUserId, x.BiometricDeviceId }).IsUnique();
+        });
+
+        modelBuilder.Entity<BiometricRawPunch>(e =>
+        {
+            e.ToTable("BiometricRawPunches");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DeviceCode).HasMaxLength(40);
+            e.Property(x => x.DeviceUserId).HasMaxLength(60);
+            e.Property(x => x.PunchDirection).HasMaxLength(15);
+            e.Property(x => x.CaptureSource).HasMaxLength(30);
+            e.Property(x => x.Latitude).HasPrecision(10, 6);
+            e.Property(x => x.Longitude).HasPrecision(10, 6);
+            e.Property(x => x.LocationLabel).HasMaxLength(160);
+            e.Property(x => x.DuplicateReason).HasMaxLength(160);
+            e.Property(x => x.ProcessedStatus).HasMaxLength(30);
+            e.Property(x => x.RawPayloadNote).HasMaxLength(300);
+            e.HasIndex(x => new { x.EmployeeId, x.PunchTimeLocal });
+        });
+
+        modelBuilder.Entity<DailyAttendanceLog>(e =>
+        {
+            e.ToTable("DailyAttendanceLogs");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.EmployeeId, x.AttendanceDate }).IsUnique();
+            e.Property(x => x.ShiftCode).HasMaxLength(30);
+            e.Property(x => x.ShiftSource).HasMaxLength(60);
+            e.Property(x => x.ExpectedHours).HasPrecision(6, 2);
+            e.Property(x => x.FirstInTime).HasMaxLength(10);
+            e.Property(x => x.LastOutTime).HasMaxLength(10);
+            e.Property(x => x.WorkedHours).HasPrecision(6, 2);
+            e.Property(x => x.OvertimeHours).HasPrecision(6, 2);
+            e.Property(x => x.PenaltyDeductionHours).HasPrecision(6, 2);
+            e.Property(x => x.AttendanceStatus).HasMaxLength(30);
+            e.Property(x => x.Remarks).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<AttendanceRegularizationRequest>(e =>
+        {
+            e.ToTable("AttendanceRegularizationRequests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RequestType).HasMaxLength(30);
+            e.Property(x => x.RequestedInTime).HasMaxLength(10);
+            e.Property(x => x.RequestedOutTime).HasMaxLength(10);
+            e.Property(x => x.Reason).HasMaxLength(400);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewRemarks).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<LeaveTypeConfig>(e =>
+        {
+            e.ToTable("LeaveTypes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.LeaveCode).HasMaxLength(30).IsRequired();
+            e.HasIndex(x => x.LeaveCode).IsUnique();
+            e.Property(x => x.LeaveName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.LeaveNameAr).HasMaxLength(100);
+            e.Property(x => x.ApplicableJurisdiction).HasMaxLength(30);
+            e.Property(x => x.ApplicableGradeCode).HasMaxLength(20);
+            e.Property(x => x.AnnualDaysEntitlement).HasPrecision(8, 3);
+            e.Property(x => x.MonthlyAccrualDays).HasPrecision(8, 3);
+            e.Property(x => x.CarryForwardMaxDays).HasPrecision(8, 3);
+            e.Property(x => x.PayRule).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<EmployeeLeaveBalance>(e =>
+        {
+            e.ToTable("EmployeeLeaveBalances");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.EmployeeId, x.LeaveTypeId, x.LeaveYear }).IsUnique();
+            e.Property(x => x.OpeningDays).HasPrecision(8, 3);
+            e.Property(x => x.AccruedDays).HasPrecision(8, 3);
+            e.Property(x => x.CarryForwardDays).HasPrecision(8, 3);
+            e.Property(x => x.TakenDays).HasPrecision(8, 3);
+            e.Property(x => x.ExpiredDays).HasPrecision(8, 3);
+            e.Property(x => x.AdjustmentDays).HasPrecision(8, 3);
+            e.Property(x => x.AvailableDays).HasPrecision(8, 3);
+            e.Property(x => x.LastAccruedMonth).HasMaxLength(12);
+        });
+
+        modelBuilder.Entity<LeaveRequest>(e =>
+        {
+            e.ToTable("LeaveRequests");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.LeaveCode).HasMaxLength(30);
+            e.Property(x => x.LeaveName).HasMaxLength(100);
+            e.Property(x => x.TotalWorkingDays).HasPrecision(8, 2);
+            e.Property(x => x.Reason).HasMaxLength(400);
+            e.Property(x => x.MedicalCertFileName).HasMaxLength(200);
+            e.Property(x => x.MedicalCertContentType).HasMaxLength(100);
+            e.Property(x => x.ClashDetails).HasMaxLength(400);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewedBy).HasMaxLength(100);
+            e.Property(x => x.ReviewRemarks).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<AttendancePeriodLock>(e =>
+        {
+            e.ToTable("AttendancePeriodLocks");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.CompanyId, x.BranchId, x.PeriodYear, x.PeriodMonth }).IsUnique();
+            e.Property(x => x.LockedBy).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(300);
+        });
     }
 
     /// <summary>
@@ -439,7 +652,8 @@ public class HrmsDbContext : DbContext
             foreach (var prop in entry.Properties)
             {
                 bool isLargeBlob = prop.Metadata.Name == nameof(EmployeeDocument.FileDataBase64) ||
-                                   prop.Metadata.Name == nameof(HRMS.Domain.Entities.AppUiSettings.CompanyLogoBase64);
+                                   prop.Metadata.Name == nameof(HRMS.Domain.Entities.AppUiSettings.CompanyLogoBase64) ||
+                                   prop.Metadata.Name == nameof(LeaveRequest.MedicalCertBase64);
                 object? FormatVal(object? val) =>
                     isLargeBlob && val is string s && s.Length > 0 ? $"[Attached File ({s.Length} chars)]" : val;
 

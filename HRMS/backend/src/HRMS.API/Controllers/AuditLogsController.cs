@@ -1,12 +1,14 @@
 using HRMS.Application.DTOs;
 using HRMS.Application.Interfaces;
 using HRMS.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace HRMS.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/audit-logs")]
 public class AuditLogsController : ControllerBase
 {

@@ -48,7 +48,12 @@ import {
   LoadedHourlyRatesPage,
   OrgAndRbacGovernancePage,
 } from './pages/Milestone1WorkspacePages';
+import {
+  AttendanceAndBiometricsPage,
+  LeaveManagementPage,
+} from './pages/Milestone2WorkspacePages';
 import { ReleaseTimelinePage } from './pages/ReleaseTimelinePage';
+import { clearStoredJwtToken, getStoredJwtToken } from './services/authToken';
 import {
   AllocatedBranchItem,
   AuthenticatedUserResponse,
@@ -265,6 +270,7 @@ function isValidMenuId(items: NavMenuItem[], candidateId?: string | null): boole
 
 function loadSession(): AuthenticatedSession | null {
   try {
+    if (!getStoredJwtToken()) return null;
     const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthenticatedSession;
@@ -629,6 +635,7 @@ const AppContent: React.FC = () => {
     setLockState(null);
     setIsSwitchingBranch(false);
     setAuthSession(null);
+    clearStoredJwtToken();
     try {
       sessionStorage.removeItem(AUTH_SESSION_KEY);
       sessionStorage.removeItem(LOCK_STATE_KEY);
@@ -963,6 +970,15 @@ const AppContent: React.FC = () => {
           />
         ) : resolvedTargetModule === 'org-rbac' ? (
           <OrgAndRbacGovernancePage staffId={authSession.userId} rawRole={authSession.rawRole} />
+        ) : resolvedTargetModule === 'att-biometric' ? (
+          <AttendanceAndBiometricsPage
+            staffId={authSession.userId}
+            rawRole={authSession.rawRole}
+            companyId={authSession.companyId}
+            branchId={authSession.branchId}
+          />
+        ) : resolvedTargetModule === 'att-leave' ? (
+          <LeaveManagementPage staffId={authSession.userId} rawRole={authSession.rawRole} />
         ) : resolvedTargetModule === 'menu-builder' ? (
           <DynamicMenuBuilderPage
             staffId={authSession.userId}

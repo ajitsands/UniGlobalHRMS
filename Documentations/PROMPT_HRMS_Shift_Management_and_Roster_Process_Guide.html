@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROMPT HRMS — How Shift Management &amp; Rotating Rosters Work</title>
+  <style>
+    :root {
+      --navy: #0a2540;
+      --brand: #9e007e;
+      --brand-soft: #fdf2fa;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-500: #64748b;
+      --border: #e2e8f0;
+      --bg-alt: #f8fafc;
+      --emerald: #047857;
+      --emerald-bg: #ecfdf5;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --blue: #0369a1;
+      --blue-bg: #f0f9ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      color: var(--slate-700);
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 14mm 15mm 14mm;
+    }
+
+    .doc-wrapper {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 4px 2px;
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0a2540 0%, #5b0c4d 65%, #9e007e 100%);
+      color: #ffffff;
+      padding: 20px 24px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .hero-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      font-size: 9.8px;
+    }
+
+    .meta-label {
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 8.8px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .meta-val {
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .section {
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+    }
+
+    h2 {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--navy);
+      border-left: 4px solid var(--brand);
+      padding-left: 9px;
+      margin-bottom: 8px;
+    }
+
+    h3 {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin: 10px 0 5px;
+    }
+
+    p { margin-bottom: 6px; }
+
+    ul, ol {
+      margin-left: 18px;
+      margin-bottom: 8px;
+    }
+
+    li { margin-bottom: 3px; }
+
+    code {
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 9.8px;
+      background: #f1f5f9;
+      color: #7e0665;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .tier-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 8px 0 10px;
+    }
+
+    .tier-box {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--brand);
+      background: var(--bg-alt);
+      border-radius: 6px;
+      padding: 8px 12px;
+    }
+
+    .tier-box.t1 { border-left-color: var(--brand); background: var(--brand-soft); }
+    .tier-box.t2 { border-left-color: var(--blue); background: var(--blue-bg); }
+    .tier-box.t3 { border-left-color: var(--emerald); background: var(--emerald-bg); }
+    .tier-box.t4 { border-left-color: var(--slate-500); background: #f8fafc; }
+
+    .tier-title {
+      font-weight: 800;
+      font-size: 11px;
+      color: var(--slate-900);
+      margin-bottom: 2px;
+    }
+
+    .callout {
+      border: 1px solid #bae6fd;
+      background: var(--blue-bg);
+      border-left: 4px solid var(--blue);
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin: 8px 0;
+    }
+
+    .callout.warn {
+      border-color: #fde68a;
+      background: var(--amber-bg);
+      border-left-color: var(--amber);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0 10px;
+      font-size: 10px;
+    }
+
+    th {
+      background: var(--navy);
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 8px;
+      font-weight: 700;
+    }
+
+    td {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 8px;
+      vertical-align: top;
+    }
+
+    tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 9px;
+      font-weight: 700;
+      background: var(--brand-soft);
+      color: var(--brand);
+      border: 1px solid #f5d0fe;
+    }
+
+    .footer {
+      margin-top: 14px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      color: var(--slate-500);
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-wrapper">
+    <div class="hero-header">
+      <div class="hero-top">
+        <div>
+          <span class="hero-badge">DOC-ATT-008 • Operational &amp; Technical Process Guide</span>
+          <h1>How Shift Management &amp; Rotating Rosters Work in PROMPT HRMS</h1>
+          <div class="hero-sub">Department Inheritance, Individual Overrides, Rotating 3-Shift Rosters (Morning / Evening / Night), Weekly Offs, Overnight Pairing &amp; Ramadan 6-Hour Rules</div>
+        </div>
+      </div>
+      <div class="meta-grid">
+        <div>
+          <div class="meta-label">Product / Release</div>
+          <div class="meta-val">PROMPT HRMS v3.4.0 (M2)</div>
+        </div>
+        <div>
+          <div class="meta-label">Client</div>
+          <div class="meta-val">UniGlobal / Prompt Solutions</div>
+        </div>
+        <div>
+          <div class="meta-label">Engineered By</div>
+          <div class="meta-val">SaNDS Lab Middle East W.L.L.</div>
+        </div>
+        <div>
+          <div class="meta-label">Effective Date</div>
+          <div class="meta-val">15 December 2026</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>1. Executive Overview</h2>
+      <p>
+        The <strong>Shift Management &amp; Roster Engine</strong> in PROMPT HRMS controls daily expected working hours, rest days, grace periods, lateness penalties, overtime eligibility, Ramadan 6-hour statutory caps, and leave working-day calculations across multi-branch teams in Bahrain and Kuwait.
+      </p>
+    </div>
+
+    <div class="section">
+      <h2>2. Four-Tier Shift Resolution Hierarchy</h2>
+      <p>
+        For any employee and calendar date (<code>day</code>), <code>ResolveEffectiveShiftForDateAsync</code> resolves the governing shift in strict top-down precedence order:
+      </p>
+      <div class="tier-stack">
+        <div class="tier-box t1">
+          <div class="tier-title">Priority 1 (Highest) — Active Rotating Shift Roster Plan (<code>ShiftRosterPlans</code> + <code>ShiftRosterEmployees</code>)</div>
+          When an active roster covers <code>StartDate &lt;= day &lt;= EndDate</code>, the roster automatically rotates the employee across its shift sequence (e.g., Week 1 Morning &rarr; Week 2 Evening &rarr; Week 3 Night) and enforces the roster's <strong>Fixed Weekly Off Days</strong> (<code>WeeklyOffDaysCsv</code>). Attendance badge: <span class="pill">Roster (CODE • Cycle N)</span>
+        </div>
+        <div class="tier-box t2">
+          <div class="tier-title">Priority 2 — Individual Employee Shift Assignment (<code>EmployeeShiftAssignments</code>)</div>
+          If the employee is not on an active roster for that date, any effective-dated individual assignment overrides their department rule. Removing an individual override reverts the employee cleanly to Priority 3. Attendance badge: <span class="pill">Individual</span>
+        </div>
+        <div class="tier-box t3">
+          <div class="tier-title">Priority 3 — Department Shift Assignment (<code>DepartmentShiftAssignments</code>)</div>
+          All active employees belonging to a Department automatically inherit the Department's assigned shift without needing individual assignments. Attendance badge: <span class="pill">Department</span>
+        </div>
+        <div class="tier-box t4">
+          <div class="tier-title">Priority 4 (Fallback) — Global Default Shift (<code>ShiftDefinitions.IsDefault = 1</code>)</div>
+          Used only when no Roster, Individual, or Department shift assignment exists (defaults to <code>SHIFT-GULF-STD</code>). Attendance badge: <span class="pill">Default</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>3. Shift Definitions &amp; Configurable Working Weeks</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Shift Code</th>
+            <th>Shift Name</th>
+            <th>Timing</th>
+            <th>Type</th>
+            <th>Working Week &amp; Rest Days</th>
+            <th>Daily Hrs / Break</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>SHIFT-GULF-STD</code></td>
+            <td>Standard Gulf Corporate <em>(Default)</em></td>
+            <td>08:00 – 17:00</td>
+            <td>Fixed</td>
+            <td><code>SunThu</code> (Fri,Sat off)</td>
+            <td>8.00h / 60m</td>
+          </tr>
+          <tr>
+            <td><code>SHIFT-6DAY-OPS</code></td>
+            <td>6-Day Operations &amp; Retail Shift</td>
+            <td>08:30 – 17:00</td>
+            <td>Fixed</td>
+            <td><code>SatThu</code> (Fri off)</td>
+            <td>7.50h / 60m</td>
+          </tr>
+          <tr>
+            <td><code>SHIFT-SPLIT-SITE</code></td>
+            <td>Split Client Support Shift</td>
+            <td>08:00–12:30 &amp; 15:30–19:00</td>
+            <td>Split</td>
+            <td><code>SunThu</code> (Fri,Sat off)</td>
+            <td>8.00h / 180m</td>
+          </tr>
+          <tr>
+            <td><code>SHIFT-01-MORN</code></td>
+            <td>First Shift — Morning</td>
+            <td>06:00 – 14:00</td>
+            <td>Rotating</td>
+            <td><code>SatThu</code> (Fri off)</td>
+            <td>8.00h / 0m</td>
+          </tr>
+          <tr>
+            <td><code>SHIFT-02-EVE</code></td>
+            <td>Second Shift — Evening</td>
+            <td>14:00 – 22:00</td>
+            <td>Rotating</td>
+            <td><code>SatThu</code> (Fri off)</td>
+            <td>8.00h / 0m</td>
+          </tr>
+          <tr>
+            <td><code>SHIFT-03-NIGHT</code></td>
+            <td>Third Shift — Night <em>(Overnight)</em></td>
+            <td>22:00 – 06:00</td>
+            <td>Rotating</td>
+            <td><code>SatThu</code> (Fri off)</td>
+            <td>8.00h / 0m</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Each shift configures <code>WorkingWeekPreset</code> (<code>SunThu</code>, <code>SatThu</code>, or <code>Custom</code>), <code>GraceInMinutes</code>, <code>GraceOutMinutes</code>, <code>OvertimeAfterMinutes</code>, <code>LatePenaltyPerHourFactor</code>, and <code>RamadanReducedHours</code> (6.00h).
+      </p>
+    </div>
+
+    <div class="section">
+      <h2>4. Department Shift &amp; Individual Override Process</h2>
+      <h3>A. Assigning a Shift to a Department</h3>
+      <ol>
+        <li>Open <strong>Attendance &amp; Leave &rarr; Attendance Check-In &amp; Biometrics &rarr; Shifts, Dept &amp; Rotating Rosters</strong>.</li>
+        <li>Click <strong>Assign Dept Shift</strong> (available to <code>SuperAdmin</code>, <code>Admin</code>, <code>HRManager</code>, <code>PayrollManager</code>).</li>
+        <li>Select the <strong>Department</strong>, <strong>Shift Definition</strong>, <strong>Effective From Date</strong>, and <strong>Ramadan 6-Hour Eligibility</strong>.</li>
+        <li><em>Optional:</em> Enable <strong>Clear existing Individual Employee Shift overrides inside this Department</strong> to end-date prior per-employee overrides so all department staff switch immediately to the Department Shift.</li>
+        <li>Save and click <strong>Re-Pair Daily Logs</strong> if updating existing attendance dates.</li>
+      </ol>
+
+      <h3>B. Overriding for an Individual Employee</h3>
+      <ul>
+        <li>Click <strong>Assign Employee Shift</strong> to set an effective-dated override for a specific employee (automatically closes their previous open override at <code>EffectiveFrom - 1 day</code>).</li>
+        <li>Click <strong>Remove Override</strong> on any row in <em>Individual Employee Shift Assignments</em> to revert that employee back to their Department Shift.</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h2>5. Rotating Shift Roster (Morning / Evening / Night) Process</h2>
+      <p>
+        Use a <strong>Rotating Shift Roster</strong> whenever selected employees must rotate automatically across 1st Shift (Morning), 2nd Shift (Evening), and 3rd Shift (Night) over a 1-month, 3-month, or custom date range with a fixed Weekly Off.
+      </p>
+      <ol>
+        <li>Click <strong>+ Create Rotating Roster</strong> and enter <strong>Roster Code</strong>, <strong>Roster Name</strong>, and <strong>Start Date &rarr; End Date</strong> (quick buttons for <em>1 Month</em> or <em>3 Months</em>).</li>
+        <li>Set <strong>Rotate After Every (Days)</strong> = <code>7</code> for weekly rotation.</li>
+        <li>Click <strong>Preset: 1st Morning &rarr; 2nd Evening &rarr; 3rd Night</strong> (or build a custom sequence of 2, 3, or N shifts).</li>
+        <li>Toggle the <strong>Fixed Weekly Off Days</strong> (<code>Sunday</code>–<code>Saturday</code>) directly on the roster.</li>
+        <li>Select employees via <strong>Selected Employees on Roster</strong> (or filter by Department &rarr; <strong>Select All in Dept</strong>), then click <strong>Save Rotating Roster</strong>.</li>
+      </ol>
+
+      <h3>Automatic Weekly Rotation Formula</h3>
+      <p>
+        <code>cycleStep = floor((day - StartDate).TotalDays / RotationIntervalDays)</code> &rarr; <code>sequenceIndex = cycleStep mod ShiftSequenceIds.Count</code>
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Cycle</th>
+            <th>Example Date Range (1-Month Roster)</th>
+            <th>Resolved Shift</th>
+            <th>Timing</th>
+            <th>Fixed Weekly Off</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Week 1</td>
+            <td>2026-12-01 &rarr; 2026-12-07</td>
+            <td><code>SHIFT-01-MORN</code> (First Shift — Morning)</td>
+            <td>06:00 – 14:00</td>
+            <td>Friday</td>
+          </tr>
+          <tr>
+            <td>Week 2</td>
+            <td>2026-12-08 &rarr; 2026-12-14</td>
+            <td><code>SHIFT-02-EVE</code> (Second Shift — Evening)</td>
+            <td>14:00 – 22:00</td>
+            <td>Friday</td>
+          </tr>
+          <tr>
+            <td>Week 3</td>
+            <td>2026-12-15 &rarr; 2026-12-21</td>
+            <td><code>SHIFT-03-NIGHT</code> (Third Shift — Night)</td>
+            <td>22:00 – 06:00</td>
+            <td>Friday</td>
+          </tr>
+          <tr>
+            <td>Week 4</td>
+            <td>2026-12-22 &rarr; 2026-12-28</td>
+            <td><code>SHIFT-01-MORN</code> (Cycles automatically to Morning)</td>
+            <td>06:00 – 14:00</td>
+            <td>Friday</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section">
+      <h2>6. Attendance Pairing, Overnight Night Shift &amp; Ramadan Engine</h2>
+      <ul>
+        <li><strong>Overnight Night Shift Support:</strong> When <code>EndTime &lt;= StartTime</code> (e.g., <code>22:00–06:00</code>), punches between <code>StartTime - 4h</code> on the shift date and <code>EndTime + 6h</code> the next morning are paired together (e.g., <code>22:02</code> IN + <code>06:03</code> OUT = <code>8.02h Present</code>), and next-day daytime pairing ignores that carried-over early-morning clock-out.</li>
+        <li><strong>Ramadan 6-Hour Statutory Reduction:</strong> During active <code>RamadanPeriods</code> windows (for staff with <code>RamadanEligible = true</code>), daily expected hours automatically reduce to <code>6.00h</code> on working days.</li>
+        <li><strong>Leave Working-Day Integration:</strong> Leave applications check each date in <code>FromDate..ToDate</code> against the employee's resolved shift/roster Rest Days so fixed weekly offs are never deducted from leave balances.</li>
+        <li><strong>Payroll Cut-Off Protection:</strong> Locked months in <code>AttendancePeriodLocks</code> prevent attendance edits until explicitly unlocked by SuperAdmin / PayrollManager.</li>
+      </ul>
+      <div class="callout warn">
+        <strong>Best Practice Reminder:</strong> After editing a Roster, Department Shift, or Employee Override for past/current dates, click <strong>Re-Pair Daily Logs</strong> on the Attendance header so previously ingested raw punches immediately recalculate using the updated shift hierarchy and <code>ShiftSource</code>.
+      </div>
+    </div>
+
+    <div class="footer">
+      <div><strong>DOC-ATT-008</strong> • PROMPT HRMS Shift Management &amp; Roster Process Guide (v3.4.0)</div>
+      <div>UniGlobal Consultancy Services W.L.L. &bull; Engineered by SaNDS Lab Middle East W.L.L.</div>
+    </div>
+  </div>
+</body>
+</html>

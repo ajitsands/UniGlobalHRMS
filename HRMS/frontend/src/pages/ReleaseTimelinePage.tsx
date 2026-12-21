@@ -52,6 +52,33 @@ const STORAGE_KEY = 'uniglobal_hrms_release_timeline_v1';
 
 const INITIAL_RELEASES: ReleaseRecord[] = [
   {
+    id: 'rel-340',
+    version: '3.4.0',
+    type: 'Minor',
+    revision: 2,
+    title: 'Milestone 2: Time, Attendance, Biometric Connectors, Leave Accruals & JWT Security',
+    completionDate: '2026-12-15',
+    branch: 'main',
+    author: 'SaNDS Lab Engineering Team',
+    description:
+      'Completed Milestone 2 (D-HRMS-M2): Configurable Push/Pull Biometric Device Connectors (ZKTeco ADMS, Hikvision ISAPI, Suprema BioStar, Middleware CSV/JSON), Attendance CSV File Importer with Table/Raw View, Mobile GPS Check-In, Configurable Sun-Thu / Sat-Thu Working Weeks, Hierarchical Department Shift Inheritance (individual overrides + department fallback), Automatic Rotating Shift Rosters (1st Morning / 2nd Evening / 3rd Night across month/multi-month ranges with fixed Weekly Off & overnight pairing), Ramadan 6-Hour Engine, Missed Punch Regularization Workflow, Leave Entitlements & Monthly Prorated Accruals, Carry-Forward Caps, Mandatory Medical Certificate Enforcement, Team Availability Clash Calendar, Payroll Cut-Off Period Locks, and Standard HS256 JWT Bearer Authentication.',
+    tags: ['Milestone 2', 'Biometrics', 'Department Shifts', 'Rotating Roster', 'CSV Import', 'Attendance', 'Ramadan 6h', 'Leave Accruals', 'JWT Auth'],
+    revisions: [
+      {
+        revNumber: 2,
+        date: '2026-12-15',
+        note: 'Added Department Shift Assignment with automatic employee inheritance (individual override precedence) and Rotating 3-Shift Roster Plans (Morning/Evening/Night weekly rotation, overnight punch pairing, and roster-configurable Weekly Off days).',
+        author: 'SaNDS Lab Engineering Team',
+      },
+      {
+        revNumber: 1,
+        date: '2026-12-15',
+        note: 'Initial Milestone 2 full-stack release with 12 new SQL Server tables, background biometric polling service, Attendance & Leave workspaces, and Bearer JWT authentication.',
+        author: 'SaNDS Lab Engineering Team',
+      },
+    ],
+  },
+  {
     id: 'rel-330',
     version: '3.3.0',
     type: 'Minor',
@@ -1044,18 +1071,17 @@ export const ReleaseTimelinePage: React.FC = () => {
               <ul style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
                 {revTarget.revisions.map((rv) => (
                   <li key={rv.revNumber}>
-                    <strong>Rev {rv.revNumber}</strong> ({rv.date} • {rv.author}): {rv.note}
+                    <strong>Rev {rv.revNumber}</strong> ({formatDate(rv.date)} • {rv.author}): {rv.note}
                   </li>
                 ))}
               </ul>
             </div>
 
             <div className="ug-grid-2">
-              <TextInput
+              <DateCalendar
                 label="Revision Date"
-                type="date"
                 value={revDate}
-                onChange={(e) => setRevDate(e.target.value)}
+                onChange={setRevDate}
               />
               <TextInput
                 label="Revised By"

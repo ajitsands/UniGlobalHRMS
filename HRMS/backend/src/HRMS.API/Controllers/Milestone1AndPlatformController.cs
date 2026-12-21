@@ -1,10 +1,13 @@
+using System.Security.Claims;
 using HRMS.Application.DTOs;
 using HRMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HRMS.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1")]
 public class Milestone1AndPlatformController : ControllerBase
 {
@@ -15,8 +18,16 @@ public class Milestone1AndPlatformController : ControllerBase
         _svc = svc;
     }
 
-    private string CurrentUser => Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-    private string CurrentRole => Request.Headers["X-User-Role"].FirstOrDefault() ?? "SuperAdmin";
+    private string CurrentUser =>
+        User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? User.Identity?.Name
+        ?? Request.Headers["X-User-Name"].FirstOrDefault()
+        ?? "AuthenticatedUser";
+
+    private string CurrentRole =>
+        User.FindFirstValue(ClaimTypes.Role)
+        ?? Request.Headers["X-User-Role"].FirstOrDefault()
+        ?? "Employee";
 
     // ========================================================================
     // 1. DYNAMIC SQL SERVER NAVIGATION MENUS + DRAG-AND-DROP REORDER
@@ -261,7 +272,9 @@ public class Milestone1AndPlatformController : ControllerBase
         [FromQuery] string? role,
         CancellationToken ct = default)
     {
-        var viewerRole = string.IsNullOrWhiteSpace(role) ? CurrentRole : role;
+        var isPriv = string.Equals(CurrentRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(CurrentRole, "HRManager", StringComparison.OrdinalIgnoreCase);
+        var viewerRole = isPriv && !string.IsNullOrWhiteSpace(role) ? role : CurrentRole;
         return Ok(await _svc.GetEmployeesAsync(viewerRole, ct));
     }
 

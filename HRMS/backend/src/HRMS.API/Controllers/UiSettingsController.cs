@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using HRMS.Application.DTOs;
 using HRMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HRMS.API.Controllers;
@@ -32,13 +34,14 @@ public class UiSettingsController : ControllerBase
     /// SuperAdmin-only endpoint to save Global Corporate Identity &amp; UI Settings into SQL Server.
     /// Persists across all users until SuperAdmin updates them again.
     /// </summary>
+    [Authorize]
     [HttpPut]
     public async Task<ActionResult<AppUiSettingsDto>> SaveGlobal(
         [FromBody] AppUiSettingsDto dto,
         CancellationToken ct)
     {
-        var role = Request.Headers["X-User-Role"].FirstOrDefault() ?? "User";
-        var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
+        var role = User.FindFirstValue(ClaimTypes.Role) ?? "Employee";
+        var userName = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.Identity?.Name ?? "AuthenticatedUser";
 
         if (!string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
         {

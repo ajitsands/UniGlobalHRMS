@@ -15,11 +15,11 @@ echo   Backend API  : http://127.0.0.1:5050/swagger
 echo ============================================================================
 echo.
 
-REM 1. Verify .NET 8 Backend API on port 5050 is healthy
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:5050/api/v1/public-config' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+REM 1. Verify .NET 8 Backend API on port 5050 is healthy (wait up to 25s on cold start so Vite never hits HTTP 500)
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:5050/api/v1/public-config' -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 if %ERRORLEVEL% NEQ 0 (
-    echo [1/2] Restarting .NET 8 Backend API on http://127.0.0.1:5050 ...
-    powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 5050 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; $apiDir = '%API_DIR%'; $exe = Join-Path $apiDir 'bin\Debug\net8.0\HRMS.API.exe'; if (Test-Path $exe) { Start-Process -FilePath $exe -ArgumentList '--urls','http://127.0.0.1:5050' -WorkingDirectory $apiDir -WindowStyle Minimized } else { $dotnet = if (Test-Path 'C:\Program Files\dotnet\dotnet.exe') { 'C:\Program Files\dotnet\dotnet.exe' } else { 'dotnet' }; Start-Process -FilePath $dotnet -ArgumentList 'run','--urls','http://127.0.0.1:5050' -WorkingDirectory $apiDir -WindowStyle Minimized }"
+    echo [1/2] Starting .NET 8 Backend API on http://127.0.0.1:5050 and waiting for SQL Server readiness...
+    powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 5050 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; $apiDir = '%API_DIR%'; $exe = Join-Path $apiDir 'bin\Debug\net8.0\HRMS.API.exe'; if (Test-Path $exe) { Start-Process -FilePath $exe -ArgumentList '--urls','http://127.0.0.1:5050' -WorkingDirectory $apiDir -WindowStyle Minimized } else { $dotnet = if (Test-Path 'C:\Program Files\dotnet\dotnet.exe') { 'C:\Program Files\dotnet\dotnet.exe' } else { 'dotnet' }; Start-Process -FilePath $dotnet -ArgumentList 'run','--urls','http://127.0.0.1:5050' -WorkingDirectory $apiDir -WindowStyle Minimized }; $ready = $false; for ($i = 1; $i -le 25; $i++) { try { $resp = Invoke-WebRequest -Uri 'http://127.0.0.1:5050/api/v1/public-config' -UseBasicParsing -TimeoutSec 2; if ($resp.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if (-not $ready) { Write-Host '[ERROR] Backend API on port 5050 did not respond within 25s. Verify SQL Server (SQLEXPRESS) is running.' -ForegroundColor Red; exit 1 } else { Write-Host '[1/2] Backend API on http://127.0.0.1:5050 is ready.' -ForegroundColor Green }"
 ) else (
     echo [1/2] .NET 8 Backend API is healthy on http://127.0.0.1:5050
 )

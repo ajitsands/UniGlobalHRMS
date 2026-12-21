@@ -19,15 +19,18 @@ public class SystemAuthConfigService : ISystemAuthConfigService
     private readonly HrmsDbContext _db;
     private readonly IDapperConnectionFactory _dapper;
     private readonly ILogger<SystemAuthConfigService> _logger;
+    private readonly IJwtTokenService _jwt;
 
     public SystemAuthConfigService(
         HrmsDbContext db,
         IDapperConnectionFactory dapper,
-        ILogger<SystemAuthConfigService> logger)
+        ILogger<SystemAuthConfigService> logger,
+        IJwtTokenService jwt)
     {
         _db = db;
         _dapper = dapper;
         _logger = logger;
+        _jwt = jwt;
     }
 
     public static string HashPassword(string plain)
@@ -1223,6 +1226,7 @@ public class SystemAuthConfigService : ISystemAuthConfigService
             PreferredColorHex = user.PreferredColorHex,
             PreferredBranchId = validDefaultId,
             LastVisitedMenuId = user.LastVisitedMenuId,
+            AccessToken = _jwt.GenerateAccessToken(user.Id, user.StaffId, user.Email, user.DisplayName, user.Role),
             AllocatedBranches = allocated
         };
     }

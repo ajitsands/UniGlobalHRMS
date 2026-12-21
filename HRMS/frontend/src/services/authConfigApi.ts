@@ -1,3 +1,5 @@
+import { setStoredJwtToken } from './authToken';
+
 export interface SystemDefaultValueItem {
   key: string;
   valueEn: string;
@@ -49,6 +51,7 @@ export interface AuthenticatedUserResponse {
   preferredColorHex?: string | null;
   preferredBranchId?: number | null;
   lastVisitedMenuId?: string | null;
+  accessToken?: string;
   allocatedBranches: AllocatedBranchItem[];
 }
 
@@ -400,7 +403,11 @@ export async function loginWithPasswordApi(
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Invalid User ID / Email or Password.'));
   }
-  return (await res.json()) as AuthenticatedUserResponse;
+  const user = (await res.json()) as AuthenticatedUserResponse;
+  if (user?.accessToken) {
+    setStoredJwtToken(user.accessToken);
+  }
+  return user;
 }
 
 export async function fetchUserProfileApi(staffId: string): Promise<AuthenticatedUserResponse | null> {
@@ -453,7 +460,11 @@ export async function verifyOtpChallengeApi(
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Invalid or expired 6-digit verification code.'));
   }
-  return (await res.json()) as AuthenticatedUserResponse;
+  const user = (await res.json()) as AuthenticatedUserResponse;
+  if (user?.accessToken) {
+    setStoredJwtToken(user.accessToken);
+  }
+  return user;
 }
 
 export async function updateUserSessionPreferencesApi(
@@ -490,7 +501,11 @@ export async function setUserDefaultBranchApi(
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Unable to update default branch.'));
   }
-  return (await res.json()) as AuthenticatedUserResponse;
+  const user = (await res.json()) as AuthenticatedUserResponse;
+  if (user?.accessToken) {
+    setStoredJwtToken(user.accessToken);
+  }
+  return user;
 }
 
 export async function changeUserPasswordApi(

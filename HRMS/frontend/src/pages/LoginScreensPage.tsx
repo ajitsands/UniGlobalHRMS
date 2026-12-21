@@ -161,6 +161,19 @@ const STUDIO_MODULES: HrModuleDescriptor[] = [
 
 const REMEMBERED_STAFF_KEY = 'prompt_hrms_remembered_staff_id';
 
+function getRememberedStaffId(fallback: string): string {
+  try {
+    const raw = (localStorage.getItem(REMEMBERED_STAFF_KEY) || '').trim();
+    if (!raw || raw.toLowerCase() === 'undefined' || raw.toLowerCase() === 'null') {
+      localStorage.removeItem(REMEMBERED_STAFF_KEY);
+      return fallback;
+    }
+    return raw;
+  } catch {
+    return fallback;
+  }
+}
+
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '').trim();
   const full =
@@ -574,7 +587,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
 
   // Password Form State (CR 2.8 & 2.9)
   const [userId, setUserId] = useState<string>(
-    () => localStorage.getItem(REMEMBERED_STAFF_KEY) || 'ADMIN-01'
+    () => getRememberedStaffId('ADMIN-01')
   );
   const [password, setPassword] = useState<string>('Prompt@2026');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -587,7 +600,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
   // 3-Step One-Time Code State (CR 3.1 & 3.2 — Server-Masked Details)
   const [otpStep, setOtpStep] = useState<1 | 2 | 3>(1);
   const [otpStaffIdentifier, setOtpStaffIdentifier] = useState<string>(
-    () => localStorage.getItem(REMEMBERED_STAFF_KEY) || 'EMP-1012'
+    () => getRememberedStaffId('EMP-1012')
   );
   const [otpIdentified, setOtpIdentified] = useState<OtpIdentifyResponse | null>(null);
   const [otpSentInfo, setOtpSentInfo] = useState<OtpSendResponse | null>(null);
@@ -731,7 +744,7 @@ export const LoginScreensPage: React.FC<LoginScreensPageProps> = ({ onAuthentica
     setIsAuthenticating(true);
     try {
       const authUser = await loginWithPasswordApi(cleanId, password);
-      if (rememberMe) {
+      if (rememberMe && authUser?.userId && authUser.userId !== 'undefined') {
         localStorage.setItem(REMEMBERED_STAFF_KEY, authUser.userId);
       } else {
         localStorage.removeItem(REMEMBERED_STAFF_KEY);

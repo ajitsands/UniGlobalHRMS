@@ -8,6 +8,7 @@ import {
   CurrencyAmount,
   DataColumn,
   DataTable,
+  DateCalendar,
   FileUpload,
   HelpTag,
   Modal,
@@ -1140,10 +1141,10 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                       });
                     }}
                   />
-                  <TextInput
-                    label="Joining Date (YYYY-MM-DD)"
+                  <DateCalendar
+                    label="Joining Date"
                     value={String(form.joiningDate ?? '')}
-                    onChange={(e) => setForm({ ...form, joiningDate: e.target.value })}
+                    onChange={(iso) => setForm({ ...form, joiningDate: iso })}
                   />
                   <SelectControl
                     label="Employment Status"
@@ -1235,11 +1236,10 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                     value={String(form.lmraPermitNumber ?? '')}
                     onChange={(e) => setForm({ ...form, lmraPermitNumber: e.target.value })}
                   />
-                  <TextInput
-                    label="LMRA Permit Expiry Date (YYYY-MM-DD)"
-                    placeholder="2028-06-30"
+                  <DateCalendar
+                    label="LMRA Permit Expiry Date"
                     value={String(form.lmraPermitExpiryDate ?? '')}
-                    onChange={(e) => setForm({ ...form, lmraPermitExpiryDate: e.target.value })}
+                    onChange={(iso) => setForm({ ...form, lmraPermitExpiryDate: iso })}
                   />
                   <NumberInput
                     label="LMRA Monthly Expat Fee (BHD)"
@@ -1666,13 +1666,10 @@ export const EmployeeMasterDirectoryPage: React.FC<M1SharedProps> = ({ staffId, 
                                   style={{ padding: '6px 9px', fontSize: '0.84rem' }}
                                 />
                               </td>
-                              <td style={{ minWidth: 135 }}>
-                                <input
-                                  type="date"
-                                  className="ug-input"
+                              <td style={{ minWidth: 165 }}>
+                                <DateCalendar
                                   value={docRow.expiryDate ?? ''}
-                                  onChange={(e) => updateRow({ expiryDate: e.target.value })}
-                                  style={{ padding: '6px 9px', fontSize: '0.84rem' }}
+                                  onChange={(iso) => updateRow({ expiryDate: iso })}
                                 />
                               </td>
                               <td>
@@ -2003,6 +2000,7 @@ EMP-1032,Sanjay,Menon,سانجاي مينون,sanjay.menon@uniglobal.bh,+973 364
 HR-102,Duplicate,CodeTest,اختبار مكرر,invalid-email,3900,Bahraini,Bahrain,123,P1,INVALID-CR,BR-SEEF,BU-99,DEPT-NONE,FrontLine,Tester,G1,not-a-date,0,0,0,0,SHORT`;
 
 export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staffId }) => {
+  const { formatDate } = useTheme();
   const toast = useToast();
   const [csvText, setCsvText] = useState<string>(SAMPLE_UAT_CSV);
   const [viewMode, setViewMode] = useState<'table' | 'raw'>('table');
@@ -2349,7 +2347,7 @@ export const BulkEmployeeImportValidatorPage: React.FC<M1SharedProps> = ({ staff
                               {row.functionClass || '—'} &bull; Grade {row.grade || '—'}
                             </div>
                           </td>
-                          <td>{row.joiningDate || '—'}</td>
+                          <td>{row.joiningDate ? formatDate(row.joiningDate) : '—'}</td>
                           <td>{row.basicSalaryBhd.toFixed(3)}</td>
                           <td>{row.housingAllowanceBhd.toFixed(3)}</td>
                           <td>{row.transportAllowanceBhd.toFixed(3)}</td>
@@ -2846,10 +2844,10 @@ export const DocumentsAndSelfServicePage: React.FC<M1SharedProps> = ({
             onChange={(e) => setDocNum(e.target.value)}
           />
           <div className="ug-grid-2">
-            <TextInput
-              label="New Expiry Date (YYYY-MM-DD)"
+            <DateCalendar
+              label="New Expiry Date"
               value={docExpiry}
-              onChange={(e) => setDocExpiry(e.target.value)}
+              onChange={setDocExpiry}
             />
             <NumberInput
               label="Alert Lead Time (Days)"

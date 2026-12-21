@@ -1,10 +1,12 @@
 using HRMS.Application.DTOs;
 using HRMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HRMS.API.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/recent-menus")]
 public class RecentMenusController : ControllerBase
 {
@@ -52,6 +54,7 @@ public class RecentMenusController : ControllerBase
 }
 
 [ApiController]
+[Authorize]
 [Route("api/v1/favorite-menus")]
 public class FavoriteMenusController : ControllerBase
 {

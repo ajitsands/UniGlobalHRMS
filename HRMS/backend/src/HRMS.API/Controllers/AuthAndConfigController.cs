@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using HRMS.Application.DTOs;
 using HRMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HRMS.API.Controllers;
@@ -14,6 +16,16 @@ public class AuthAndConfigController : ControllerBase
     {
         _svc = svc;
     }
+
+    private string JwtUser =>
+        User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? User.Identity?.Name
+        ?? Request.Headers["X-User-Name"].FirstOrDefault()
+        ?? "AuthenticatedUser";
+
+    private string JwtRole =>
+        User.FindFirstValue(ClaimTypes.Role)
+        ?? "Employee";
 
     /// <summary>
     /// Public bootstrap endpoint for Sign-In & AppShell:
@@ -39,19 +51,18 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Updates dbo.SystemDefaultValues (SuperAdmin only) — updates take effect across all screens immediately without code changes.
     /// </summary>
+    [Authorize]
     [HttpPut("default-values")]
     public async Task<ActionResult<List<SystemDefaultValueDto>>> SaveDefaultValues(
         [FromBody] UpdateSystemDefaultValuesRequest request,
         CancellationToken ct)
     {
-        var role = Request.Headers["X-User-Role"].FirstOrDefault() ?? "User";
-        if (!string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(JwtRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "Only SuperAdmin can modify System Default Values.");
         }
 
-        var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-        var saved = await _svc.SaveDefaultValuesAsync(request.Items ?? new(), userName, ct);
+        var saved = await _svc.SaveDefaultValuesAsync(request.Items ?? new(), JwtUser, ct);
         return Ok(saved);
     }
 
@@ -78,6 +89,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Creates or updates a Branch in dbo.Branches (SuperAdmin / HRManager).
     /// </summary>
+    [Authorize]
     [HttpPost("branches")]
     public async Task<ActionResult<List<BranchOverviewItemDto>>> SaveBranch(
         [FromBody] SaveBranchRequestDto request,
@@ -85,8 +97,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.SaveBranchAsync(request, userName, ct);
+            var updated = await _svc.SaveBranchAsync(request, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -98,6 +109,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Enables or disables a Branch in dbo.Branches.
     /// </summary>
+    [Authorize]
     [HttpPatch("branches/{branchId:int}/status")]
     public async Task<ActionResult<List<BranchOverviewItemDto>>> SetBranchStatus(
         int branchId,
@@ -106,8 +118,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.SetBranchActiveStatusAsync(branchId, request.IsActive, userName, ct);
+            var updated = await _svc.SetBranchActiveStatusAsync(branchId, request.IsActive, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -119,6 +130,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Deletes a Branch from dbo.Branches and removes its user allocations.
     /// </summary>
+    [Authorize]
     [HttpDelete("branches/{branchId:int}")]
     public async Task<ActionResult<List<BranchOverviewItemDto>>> DeleteBranch(
         int branchId,
@@ -126,8 +138,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.DeleteBranchAsync(branchId, userName, ct);
+            var updated = await _svc.DeleteBranchAsync(branchId, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -139,6 +150,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Lists all Employees (active & disabled) with their allocated Branches and Default Branch.
     /// </summary>
+    [Authorize]
     [HttpGet("branch-assignments")]
     public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> GetStaffBranchAssignments(CancellationToken ct)
     {
@@ -149,6 +161,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Creates or updates an Employee in dbo.AppUsers (including optional branch allocations).
     /// </summary>
+    [Authorize]
     [HttpPost("employees")]
     public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> SaveEmployee(
         [FromBody] SaveEmployeeRequestDto request,
@@ -156,8 +169,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.SaveEmployeeAsync(request, userName, ct);
+            var updated = await _svc.SaveEmployeeAsync(request, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -169,6 +181,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Enables or disables an Employee in dbo.AppUsers.
     /// </summary>
+    [Authorize]
     [HttpPatch("employees/{userDbId:int}/status")]
     public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> SetEmployeeStatus(
         int userDbId,
@@ -177,8 +190,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.SetEmployeeActiveStatusAsync(userDbId, request.IsActive, userName, ct);
+            var updated = await _svc.SetEmployeeActiveStatusAsync(userDbId, request.IsActive, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -190,6 +202,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Deletes an Employee from dbo.AppUsers and removes their branch allocations.
     /// </summary>
+    [Authorize]
     [HttpDelete("employees/{userDbId:int}")]
     public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> DeleteEmployee(
         int userDbId,
@@ -197,8 +210,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.DeleteEmployeeAsync(userDbId, userName, ct);
+            var updated = await _svc.DeleteEmployeeAsync(userDbId, JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -210,6 +222,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Assigns selected Employees to a specific Branch in dbo.UserBranchAllocations.
     /// </summary>
+    [Authorize]
     [HttpPut("branches/{branchId:int}/employees")]
     public async Task<ActionResult<List<BranchOverviewItemDto>>> AssignEmployeesToBranch(
         int branchId,
@@ -218,8 +231,7 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
-            var updated = await _svc.AssignEmployeesToBranchAsync(branchId, request.UserDbIds ?? new(), userName, ct);
+            var updated = await _svc.AssignEmployeesToBranchAsync(branchId, request.UserDbIds ?? new(), JwtUser, ct);
             return Ok(updated);
         }
         catch (InvalidOperationException ex)
@@ -231,6 +243,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Updates allocated Branches & Default Branch for a specific Employee in dbo.UserBranchAllocations.
     /// </summary>
+    [Authorize]
     [HttpPut("employees/{userDbId:int}/branches")]
     public async Task<ActionResult<List<StaffBranchAssignmentItemDto>>> AssignBranchesToEmployee(
         int userDbId,
@@ -239,12 +252,11 @@ public class AuthAndConfigController : ControllerBase
     {
         try
         {
-            var userName = Request.Headers["X-User-Name"].FirstOrDefault() ?? "SuperAdmin";
             var updated = await _svc.AssignBranchesToEmployeeAsync(
                 userDbId,
                 request.BranchIds ?? new(),
                 request.DefaultBranchId,
-                userName,
+                JwtUser,
                 ct
             );
             return Ok(updated);
@@ -287,6 +299,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Refreshes allocated branches & preferences for an active session from SQL Server.
     /// </summary>
+    [Authorize]
     [HttpGet("auth/users/{staffId}")]
     public async Task<ActionResult<AuthenticatedUserDto>> GetUserProfile(string staffId, CancellationToken ct)
     {
@@ -364,6 +377,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Saves per-user LastVisitedMenuId (CR 5.4), PreferredBranchId (CR 5.1), and permission-checked PreferredColorHex (CR 5.2).
     /// </summary>
+    [Authorize]
     [HttpPut("auth/users/{staffId}/preferences")]
     public async Task<IActionResult> UpdatePreferences(
         string staffId,
@@ -378,6 +392,7 @@ public class AuthAndConfigController : ControllerBase
     /// <summary>
     /// Sets (or clears) the user's Default Branch via the Header Branch Dropdown Star (Follow-up CR 9.1 & 9.2).
     /// </summary>
+    [Authorize]
     [HttpPut("auth/users/{staffId}/default-branch")]
     public async Task<ActionResult<AuthenticatedUserDto>> SetDefaultBranch(
         string staffId,
@@ -396,6 +411,7 @@ public class AuthAndConfigController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpPost("auth/users/{staffId}/change-password")]
     public async Task<IActionResult> ChangePassword(
         string staffId,

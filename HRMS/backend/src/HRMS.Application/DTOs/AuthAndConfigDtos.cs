@@ -67,6 +67,7 @@ public class AuthenticatedUserDto
     public string? PreferredColorHex { get; set; }
     public int? PreferredBranchId { get; set; }
     public string? LastVisitedMenuId { get; set; }
+    public string AccessToken { get; set; } = string.Empty;
     public List<AllocatedBranchDto> AllocatedBranches { get; set; } = new();
 }
 
